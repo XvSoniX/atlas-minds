@@ -1,13 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { ApiError } from '@/services/api'
 import { assessmentApi } from '../api/assessment.api'
@@ -46,19 +40,24 @@ export function SelectionLabPage() {
   }
 
   return (
-    <main dir="rtl" className="mx-auto flex min-h-screen w-full max-w-[64rem] flex-col gap-6 bg-background p-6 text-foreground">
+    <main
+      dir="rtl"
+      className="mx-auto flex min-h-screen w-full max-w-[64rem] flex-col gap-6 bg-background p-6 text-foreground"
+    >
       <Card className="border-border bg-card">
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <CardTitle className="text-xl">آزمایشگاه تست روند منطقی انتخاب سؤال (Seeded Audit Trace)</CardTitle>
+            <CardTitle className="text-xl">
+              آزمایشگاه تست روند منطقی انتخاب سؤال (Seeded Audit Trace)
+            </CardTitle>
             <Button asChild variant="outline" size="sm">
               <Link to="/assessment">بازگشت به آزمون</Link>
             </Button>
           </div>
           <CardDescription>
-            این بخش برای بررسی دقیق پس‌زمینه انتخاب گویه‌ها (اطلاع فیشر، پوشش ابعاد، سختی و همگرایی تتا)
-            با کاربران شبیه‌سازی‌شده دارای Seed مشخص طراحی شده است. (در فاز بعد، دسترسی این بخش به نقش‌های
-            ADMIN و CLINICIAN در پنل مربوطه منتقل خواهد شد.)
+            این بخش برای بررسی دقیق پس‌زمینه انتخاب گویه‌ها (اطلاع فیشر، پوشش ابعاد، سختی و همگرایی
+            تتا) با کاربران شبیه‌سازی‌شده دارای Seed مشخص طراحی شده است. (در فاز بعد، دسترسی این بخش
+            به نقش‌های ADMIN و CLINICIAN در پنل مربوطه منتقل خواهد شد.)
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -120,7 +119,8 @@ export function SelectionLabPage() {
         <Card className="border-border bg-card">
           <CardHeader>
             <CardTitle className="text-lg">
-              نتیجه شبیه‌سازی (Seed: {trace.seed} | سن: {trace.student_age} | گام‌ها: {trace.steps.length})
+              نتیجه شبیه‌سازی (Seed: {trace.seed} | سن: {trace.student_age} | گام‌ها:{' '}
+              {trace.steps.length})
             </CardTitle>
             <CardDescription>
               مقایسه بردار توانایی واقعی شبیه‌سازی‌شده با برآورد نهایی موتور
@@ -145,7 +145,10 @@ export function SelectionLabPage() {
             <div className="space-y-2.5">
               <h3 className="text-sm font-semibold">روند گام‌به‌گام انتخاب گویه‌ها</h3>
               {trace.steps.map((s) => (
-                <div key={s.step} className="rounded-lg border border-border bg-background p-3 text-xs">
+                <div
+                  key={s.step}
+                  className="rounded-lg border border-border bg-background p-3 text-xs"
+                >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-semibold">
                       گام {s.step}: سؤال #{s.selected_question_id} (سختی b={s.difficulty})

@@ -64,8 +64,8 @@ export function AssessmentRunner({
         </div>
         <CardTitle className="mt-2 text-lg leading-relaxed">{question.content}</CardTitle>
         <CardDescription>
-          بهترین گزینه را با آرامش و دقت انتخاب کنید؛ هیچ محدودیت زمانی لحظه‌ای برای این سؤال
-          وجود ندارد.
+          بهترین گزینه را با آرامش و دقت انتخاب کنید؛ هیچ محدودیت زمانی لحظه‌ای برای این سؤال وجود
+          ندارد.
         </CardDescription>
       </CardHeader>
 

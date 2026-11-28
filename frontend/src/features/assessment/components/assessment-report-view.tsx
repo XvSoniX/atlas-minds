@@ -41,10 +41,15 @@ export function AssessmentReportView({ report, onRestart }: AssessmentReportView
               گزارش تحلیلی رسمی ارزیابی شناختی
             </span>
             <span className="rounded-md border border-border bg-muted px-2.5 py-1">
-              وضعیت بازبینی متخصص: {report.clinician_review_status === 'PENDING_REVIEW' ? 'در انتظار تأیید مشاور' : report.clinician_review_status}
+              وضعیت بازبینی متخصص:{' '}
+              {report.clinician_review_status === 'PENDING_REVIEW'
+                ? 'در انتظار تأیید مشاور'
+                : report.clinician_review_status}
             </span>
           </div>
-          <CardTitle className="mt-2 text-xl">کارنامه تحلیلی مهارت‌های شناختی و تفکر الگوریتمی</CardTitle>
+          <CardTitle className="mt-2 text-xl">
+            کارنامه تحلیلی مهارت‌های شناختی و تفکر الگوریتمی
+          </CardTitle>
           <CardDescription>
             تعداد گویه‌های ارزیابی‌شده: {report.total_answered_questions} | مدت زمان نشست:{' '}
             {Math.round(report.total_duration_seconds)} ثانیه | میانگین عدم قطعیت:{' '}
@@ -120,7 +125,8 @@ export function AssessmentReportView({ report, onRestart }: AssessmentReportView
                     <span>تتا (θ): {dim.ability_score}</span>
                     <span>صدک نسبی: {dim.percentile_rank}٪</span>
                     <span>
-                      بازه اطمینان ۹۵٪: [{dim.confidence_interval_low} تا {dim.confidence_interval_high}]
+                      بازه اطمینان ۹۵٪: [{dim.confidence_interval_low} تا{' '}
+                      {dim.confidence_interval_high}]
                     </span>
                     <span>شواهد: {dim.evidence_count} گویه</span>
                   </div>
@@ -160,7 +166,9 @@ export function AssessmentReportView({ report, onRestart }: AssessmentReportView
             <section className="grid gap-4 sm:grid-cols-2">
               {report.next_experiments.length > 0 && (
                 <div className="space-y-2 rounded-lg border border-border bg-background p-4">
-                  <h3 className="text-sm font-semibold text-foreground">گام‌ها و تمرین‌های پیشنهادی آتی</h3>
+                  <h3 className="text-sm font-semibold text-foreground">
+                    گام‌ها و تمرین‌های پیشنهادی آتی
+                  </h3>
                   <ul className="list-inside list-disc space-y-1.5 text-xs leading-relaxed text-muted-foreground">
                     {report.next_experiments.map((exp, idx) => (
                       <li key={idx}>{exp}</li>

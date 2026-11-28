@@ -1,3 +1,5 @@
+export { AppShell } from './app-shell'
+export type { AppShellProps } from './app-shell'
 export { ErrorBoundary } from './error-boundary'
 export type { ErrorBoundaryProps } from './error-boundary'
 export { LoadingSpinner } from './loading-spinner'

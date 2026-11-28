@@ -51,8 +51,8 @@ export function AssessmentOnboarding({
       <CardHeader>
         <CardTitle className="text-xl">آزمون انطباقی سنجش مهارت‌های تحلیلی</CardTitle>
         <CardDescription>
-          این ارزیابی بر اساس مدل روان‌سنجی IRT/CAT طراحی شده و بدون تایمر استرس‌زا، سؤالات را متناسب
-          با سطح پاسخ‌گویی شما انتخاب می‌کند.
+          این ارزیابی بر اساس مدل روان‌سنجی IRT/CAT طراحی شده و بدون تایمر استرس‌زا، سؤالات را
+          متناسب با سطح پاسخ‌گویی شما انتخاب می‌کند.
         </CardDescription>
       </CardHeader>
       <form onSubmit={handleSubmit}>
@@ -108,8 +108,8 @@ export function AssessmentOnboarding({
               className="mt-1 h-4 w-4 accent-primary"
             />
             <span className="text-muted-foreground">
-              به عنوان والد یا سرپرست قانونی، آگاه هستم که این ابزار یک غربالگری آموزشی است و جایگزین
-              تشخیص بالینی روان‌شناس نیست و با ثبت داده‌های ناشناس‌شده آزمون موافقم.
+              به عنوان والد یا سرپرست قانونی، آگاه هستم که این ابزار یک غربالگری آموزشی است و
+              جایگزین تشخیص بالینی روان‌شناس نیست و با ثبت داده‌های ناشناس‌شده آزمون موافقم.
             </span>
           </label>
 
