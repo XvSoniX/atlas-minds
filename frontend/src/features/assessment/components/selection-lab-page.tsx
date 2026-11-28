@@ -1,8 +1,11 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
+import { Play, Sparkles, AlertCircle, ArrowLeft, ShieldAlert } from 'lucide-react'
+import { AppShell } from '@/components/shared'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { ProtectedRoute, RoleGuard } from '@/features/auth'
 import { ApiError } from '@/services/api'
 import { assessmentApi } from '../api/assessment.api'
 import type { SelectionTraceResponse } from '../types/assessment.types'
@@ -40,133 +43,194 @@ export function SelectionLabPage() {
   }
 
   return (
-    <main
-      dir="rtl"
-      className="mx-auto flex min-h-screen w-full max-w-[64rem] flex-col gap-6 bg-background p-6 text-foreground"
-    >
-      <Card className="border-border bg-card">
-        <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <CardTitle className="text-xl">
-              آزمایشگاه تست روند منطقی انتخاب سؤال (Seeded Audit Trace)
-            </CardTitle>
-            <Button asChild variant="outline" size="sm">
-              <Link to="/assessment">بازگشت به آزمون</Link>
-            </Button>
-          </div>
-          <CardDescription>
-            این بخش برای بررسی دقیق پس‌زمینه انتخاب گویه‌ها (اطلاع فیشر، پوشش ابعاد، سختی و همگرایی
-            تتا) با کاربران شبیه‌سازی‌شده دارای Seed مشخص طراحی شده است. (در فاز بعد، دسترسی این بخش
-            به نقش‌های ADMIN و CLINICIAN در پنل مربوطه منتقل خواهد شد.)
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleRun} className="grid gap-4 sm:grid-cols-4 sm:items-end">
-            <div className="space-y-1.5">
-              <label htmlFor="sim-seed" className="block text-xs font-medium">
-                Seed تصادفی قطعی
-              </label>
-              <Input
-                id="sim-seed"
-                type="number"
-                value={seed}
-                onChange={(e) => setSeed(e.target.value)}
-                disabled={isRunning}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label htmlFor="sim-age" className="block text-xs font-medium">
-                سن آزمودنی مجازی (۸–۱۸)
-              </label>
-              <Input
-                id="sim-age"
-                type="number"
-                min={8}
-                max={18}
-                value={age}
-                onChange={(e) => setAge(e.target.value)}
-                disabled={isRunning}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label htmlFor="sim-maxq" className="block text-xs font-medium">
-                حداکثر گام (۱–۲۰)
-              </label>
-              <Input
-                id="sim-maxq"
-                type="number"
-                min={1}
-                max={20}
-                value={maxQuestions}
-                onChange={(e) => setMaxQuestions(e.target.value)}
-                disabled={isRunning}
-              />
-            </div>
-            <Button type="submit" disabled={isRunning}>
-              {isRunning ? 'در حال شبیه‌سازی...' : 'اجرای تست انتخاب سؤال'}
-            </Button>
-          </form>
-
-          {errorMsg && (
-            <p role="alert" className="mt-3 text-xs text-destructive">
-              {errorMsg}
-            </p>
-          )}
-        </CardContent>
-      </Card>
-
-      {trace && (
-        <Card className="border-border bg-card">
-          <CardHeader>
-            <CardTitle className="text-lg">
-              نتیجه شبیه‌سازی (Seed: {trace.seed} | سن: {trace.student_age} | گام‌ها:{' '}
-              {trace.steps.length})
-            </CardTitle>
-            <CardDescription>
-              مقایسه بردار توانایی واقعی شبیه‌سازی‌شده با برآورد نهایی موتور
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="rounded-lg border border-border bg-background p-3 text-xs">
-                <strong className="mb-1 block">توانایی واقعی (True θ):</strong>
-                <pre className="overflow-x-auto text-muted-foreground" dir="ltr">
-                  {JSON.stringify(trace.true_ability, null, 2)}
-                </pre>
+    <ProtectedRoute redirectTo="/login">
+      <RoleGuard
+        allowedRoles={['ROLE_ADMIN', 'CLINICIAN', 'CLINIC_ADMIN', 'PSYCHOMETRICIAN']}
+        fallback={
+          <AppShell title="دسترسی غیرمجاز">
+            <Card className="mx-auto max-w-[36rem] rounded-3xl border-destructive/20 bg-card p-6 text-center shadow-sm">
+              <div className="mx-auto mb-3 flex size-12 items-center justify-center rounded-2xl bg-destructive/10 text-destructive">
+                <ShieldAlert className="size-6" />
               </div>
-              <div className="rounded-lg border border-border bg-background p-3 text-xs">
-                <strong className="mb-1 block">برآورد نهایی موتور (Estimated θ):</strong>
-                <pre className="overflow-x-auto text-muted-foreground" dir="ltr">
-                  {JSON.stringify(trace.final_theta, null, 2)}
-                </pre>
+              <CardTitle className="text-base font-bold text-foreground">
+                محدودیت دسترسی به آزمایشگاه روان‌سنجی
+              </CardTitle>
+              <CardDescription className="mt-1.5 text-xs text-muted-foreground">
+                آزمایشگاه شبیه‌سازی انتخاب سؤال صرفاً برای نقش‌های ادمین و متخصصان روان‌سنجی طراحی
+                شده است.
+              </CardDescription>
+              <div className="mt-5">
+                <Button asChild size="sm" className="rounded-xl">
+                  <Link to="/">بازگشت به میز کار</Link>
+                </Button>
               </div>
-            </div>
-
-            <div className="space-y-2.5">
-              <h3 className="text-sm font-semibold">روند گام‌به‌گام انتخاب گویه‌ها</h3>
-              {trace.steps.map((s) => (
-                <div
-                  key={s.step}
-                  className="rounded-lg border border-border bg-background p-3 text-xs"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold">
-                      گام {s.step}: سؤال #{s.selected_question_id} (سختی b={s.difficulty})
+            </Card>
+          </AppShell>
+        }
+      >
+        <AppShell title="آزمایشگاه انتخاب سؤال (MFI Simulation)">
+          <div className="space-y-6">
+            <Card className="rounded-3xl border-border-subtle bg-card shadow-sm">
+              <CardHeader>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <span className="flex size-9 items-center justify-center rounded-xl bg-brand-subtle text-brand">
+                      <Sparkles className="size-5" />
                     </span>
-                    <span className="rounded bg-muted px-2 py-0.5">
-                      {s.simulated_correct ? 'پاسخ درست' : 'پاسخ نادرست'}
-                      {s.stopping_should_stop ? ` | توقف: ${s.stopping_reason}` : ''}
-                    </span>
+                    <div>
+                      <CardTitle className="text-base font-bold text-foreground">
+                        آزمایشگاه تست روند انتخاب سؤال (MFI Selection Trace)
+                      </CardTitle>
+                      <CardDescription className="text-xs">
+                        ردیابی محاسبات ریاضی اطلاع فیشر، پوشش ابعاد ۵ گانه و برآورد پیوسته توانایی
+                        ($\theta$)
+                      </CardDescription>
+                    </div>
                   </div>
-                  <p className="mt-1.5 text-muted-foreground" dir="ltr">
-                    {s.selection_reason}
-                  </p>
+                  <Button
+                    asChild
+                    variant="outline"
+                    size="sm"
+                    className="rounded-xl border-border-subtle text-xs"
+                  >
+                    <Link to="/assessment" className="flex items-center gap-1.5">
+                      <ArrowLeft className="size-3.5" />
+                      <span>ورود به آزمون واقعی</span>
+                    </Link>
+                  </Button>
                 </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      )}
-    </main>
+              </CardHeader>
+
+              <form onSubmit={handleRun}>
+                <CardContent className="space-y-4">
+                  {errorMsg && (
+                    <div className="flex items-center gap-2 rounded-2xl border border-destructive/20 bg-destructive/10 p-3 text-xs text-destructive">
+                      <AlertCircle className="size-4 shrink-0" />
+                      <span>{errorMsg}</span>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-foreground" htmlFor="sim-seed">
+                        دانه شبیه‌سازی (Seed)
+                      </label>
+                      <Input
+                        id="sim-seed"
+                        type="number"
+                        value={seed}
+                        onChange={(e) => setSeed(e.target.value)}
+                        disabled={isRunning}
+                        className="h-10 rounded-xl border-border-subtle bg-surface-subtle"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-foreground" htmlFor="sim-age">
+                        سن آزمودنی شبیه‌سازی‌شده (۸ تا ۱۸)
+                      </label>
+                      <Input
+                        id="sim-age"
+                        type="number"
+                        min={8}
+                        max={18}
+                        value={age}
+                        onChange={(e) => setAge(e.target.value)}
+                        disabled={isRunning}
+                        className="h-10 rounded-xl border-border-subtle bg-surface-subtle"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-semibold text-foreground" htmlFor="sim-max">
+                        حداکثر گویه‌ها
+                      </label>
+                      <Input
+                        id="sim-max"
+                        type="number"
+                        min={1}
+                        max={20}
+                        value={maxQuestions}
+                        onChange={(e) => setMaxQuestions(e.target.value)}
+                        disabled={isRunning}
+                        className="h-10 rounded-xl border-border-subtle bg-surface-subtle"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end pt-2">
+                    <Button
+                      type="submit"
+                      disabled={isRunning}
+                      className="rounded-xl shadow-sm shadow-brand/20"
+                    >
+                      <Play className="size-4" />
+                      <span>
+                        {isRunning ? 'در حال اجرای شبیه‌سازی...' : 'اجرای ردیابی الگوریتم'}
+                      </span>
+                    </Button>
+                  </div>
+                </CardContent>
+              </form>
+            </Card>
+
+            {/* Trace Results */}
+            {trace && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between text-xs font-semibold text-foreground px-1">
+                  <span>گام‌های انتخاب سؤال و به‌روزرسانی تخمین توانایی</span>
+                  <span className="text-muted-foreground text-[11px]">
+                    تعداد گام‌ها: {trace.steps.length}
+                  </span>
+                </div>
+
+                <div className="space-y-3">
+                  {trace.steps.map((step) => {
+                    const firstDim = Object.keys(step.theta_after)[0] || 'dimension'
+                    const thetaVal = step.theta_after[firstDim] ?? 0
+                    const uncertVal = step.uncertainty_after[firstDim] ?? 0
+
+                    return (
+                      <Card
+                        key={step.step}
+                        className="rounded-2xl border-border-subtle bg-card p-4 shadow-2xs"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <div className="flex items-center gap-2">
+                            <span className="flex size-6 items-center justify-center rounded-lg bg-brand-subtle text-xs font-bold text-brand">
+                              {step.step}
+                            </span>
+                            <span className="font-bold text-foreground">
+                              گویه #{step.selected_question_id}
+                            </span>
+                            <span className="rounded-md border border-border-subtle bg-surface-subtle px-2 py-0.5 text-[10px] text-muted-foreground">
+                              نسخه {step.question_version}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-4 text-xs font-mono">
+                            <span className="text-muted-foreground">
+                              سختی (b): {step.difficulty.toFixed(2)}
+                            </span>
+                            <span className="text-muted-foreground">
+                              عدم قطعیت: {uncertVal.toFixed(3)}
+                            </span>
+                            <span className="font-bold text-brand">
+                              توانایی جدید: {thetaVal.toFixed(2)}
+                            </span>
+                          </div>
+                        </div>
+                        <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                          علت انتخاب: {step.selection_reason}
+                        </p>
+                      </Card>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        </AppShell>
+      </RoleGuard>
+    </ProtectedRoute>
   )
 }

@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { LoadingSpinner } from '@/components/shared'
+import { AppShell, LoadingSpinner } from '@/components/shared'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { ApiError, getAuthTokenProvider, setAuthTokenProvider } from '@/services/api'
+import { ApiError } from '@/services/api'
 import { assessmentApi } from '../api/assessment.api'
 import type { AssessmentReport, PublicQuestion } from '../types/assessment.types'
 import { AssessmentOnboarding } from './assessment-onboarding'
@@ -42,23 +42,10 @@ export function AssessmentPage() {
     setStage('running')
   }
 
-  const handleStart = async ({
-    age,
-    profileCode,
-    token,
-  }: {
-    age: number
-    profileCode: string
-    token?: string
-  }) => {
+  const handleStart = async ({ age, profileCode }: { age: number; profileCode: string }) => {
     setErrorMsg(null)
     setIsBusy(true)
     try {
-      if (token) {
-        setAuthTokenProvider(() => token)
-      } else if (!getAuthTokenProvider()) {
-        // Keep existing provider untouched if already configured
-      }
       const started = await assessmentApi.startAssessment({
         age,
         profile_code: profileCode,
@@ -105,57 +92,66 @@ export function AssessmentPage() {
   }
 
   const handleRestart = () => {
-    setStage('onboarding')
     setSessionId('')
     setCurrentQuestion(null)
     setAnsweredCount(0)
     setReport(null)
     setErrorMsg(null)
+    setStage('onboarding')
   }
 
   return (
-    <main
-      dir="rtl"
-      className="flex min-h-screen flex-col items-center justify-center bg-background p-4 text-foreground"
-    >
-      {errorMsg && (
-        <Card className="mb-4 w-full max-w-[42rem] border-destructive/50 bg-destructive/10">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm text-destructive">خطا در ارتباط با سامانه</CardTitle>
-          </CardHeader>
-          <CardContent className="flex items-center justify-between gap-3 text-xs">
-            <span>{errorMsg}</span>
-            <Button type="button" variant="outline" size="sm" onClick={() => setErrorMsg(null)}>
-              بستن
-            </Button>
-          </CardContent>
-        </Card>
-      )}
+    <AppShell title="محیط آزمون انطباقی شناختی">
+      <div className="flex flex-col items-center justify-center py-4">
+        {errorMsg && (
+          <Card className="mb-6 w-full max-w-[42rem] rounded-2xl border-destructive/30 bg-destructive/10 text-destructive shadow-xs">
+            <CardHeader className="py-3">
+              <CardTitle className="text-sm font-semibold">خطا در فرآیند سنجش</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3 pb-3 text-xs leading-relaxed">
+              <p>{errorMsg}</p>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setErrorMsg(null)}
+                className="rounded-xl border-border-subtle bg-card"
+              >
+                تلاش مجدد
+              </Button>
+            </CardContent>
+          </Card>
+        )}
 
-      {stage === 'onboarding' && (
-        <AssessmentOnboarding isSubmitting={isBusy} onStart={handleStart} />
-      )}
+        {stage === 'onboarding' && (
+          <AssessmentOnboarding isSubmitting={isBusy} onStart={handleStart} />
+        )}
 
-      {stage === 'running' && currentQuestion && (
-        <AssessmentRunner
-          key={currentQuestion.question_version_id}
-          question={currentQuestion}
-          answeredCount={answeredCount}
-          isSubmitting={isBusy}
-          onSubmitAnswer={handleSubmitAnswer}
-        />
-      )}
+        {stage === 'running' && currentQuestion && (
+          <AssessmentRunner
+            key={currentQuestion.question_version_id}
+            question={currentQuestion}
+            answeredCount={answeredCount}
+            isSubmitting={isBusy}
+            onSubmitAnswer={handleSubmitAnswer}
+          />
+        )}
 
-      {stage === 'loading-report' && (
-        <div className="flex flex-col items-center gap-3 py-12">
-          <LoadingSpinner />
-          <p className="text-sm text-muted-foreground">در حال آماده‌سازی کارنامه استاتیک...</p>
-        </div>
-      )}
+        {stage === 'loading-report' && (
+          <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
+            <LoadingSpinner size="lg" label="در حال محاسبه و استنتاج توانایی..." />
+            <p className="text-sm font-medium text-foreground">
+              سؤالات آزمون به پایان رسید؛ در حال صدور کارنامه تحلیلی...
+            </p>
+            <p className="text-xs text-muted-foreground">
+              برآورد توانایی بر پایه اطلاعات فیشر و مدل ۳PL IRT
+            </p>
+          </div>
+        )}
 
-      {stage === 'report' && report && (
-        <AssessmentReportView report={report} onRestart={handleRestart} />
-      )}
-    </main>
+        {stage === 'report' && report && (
+          <AssessmentReportView report={report} onRestart={handleRestart} />
+        )}
+      </div>
+    </AppShell>
   )
 }
