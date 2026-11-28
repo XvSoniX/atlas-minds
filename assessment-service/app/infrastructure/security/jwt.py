@@ -47,11 +47,12 @@ class TokenVerifier:
             )
 
         try:
+            valid_audiences = list({settings.JWT_AUDIENCE, "atlasminds", "nextminds", "zango"})
             payload = jwt.decode(
                 token,
                 key,
                 algorithms=[settings.JWT_ALGORITHM],
-                audience=settings.JWT_AUDIENCE,
+                audience=valid_audiences,
                 issuer=settings.JWT_ISSUER,
                 options={"require": ["sub", "exp", "iss", "aud"]}
             )
@@ -90,6 +91,17 @@ def require_role(role_name: str):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Access denied: Missing required authority '{role_name}'."
+            )
+        return user
+    return dependency
+
+def require_any_role(allowed_roles: List[str]):
+    """Dependency factory for RBAC requiring at least one of the specified roles."""
+    def dependency(user: AuthenticatedUser = Depends(get_current_user)) -> AuthenticatedUser:
+        if not any(user.has_role(r) for r in allowed_roles):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Access denied: Missing required authority from {allowed_roles}."
             )
         return user
     return dependency

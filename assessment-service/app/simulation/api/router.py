@@ -3,7 +3,7 @@ from typing import List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.infrastructure.persistence.database import get_db_session
-from app.infrastructure.security.jwt import require_role, AuthenticatedUser
+from app.infrastructure.security.jwt import require_role, require_any_role, AuthenticatedUser
 from app.simulation.orchestration.orchestrator import SimulationOrchestrator
 from app.simulation.persistence.repository import SimulationRepository
 from app.simulation.api.schemas import (
@@ -185,11 +185,12 @@ class SelectionTraceResponse(BaseModel):
     description=(
         "Simulates a seeded virtual examinee step-by-step to inspect exact question selection "
         "reasons, Fisher Information scores, and ability updates. "
-        "TODO Phase 2: Restrict access to ADMIN and CLINICIAN roles once those services are integrated."
+        "Restricted to ADMIN, CLINICIAN, and PSYCHOMETRICIAN roles."
     ),
 )
 async def test_selection_trace(
     request: SelectionTraceRequest,
+    user: AuthenticatedUser = Depends(require_any_role(["ADMIN", "CLINICIAN", "PSYCHOMETRICIAN", "SUPER_ADMIN", "CLINIC_ADMIN"])),
     db: AsyncSession = Depends(get_db_session),
 ) -> SelectionTraceResponse:
     rng = random.Random(request.seed)
