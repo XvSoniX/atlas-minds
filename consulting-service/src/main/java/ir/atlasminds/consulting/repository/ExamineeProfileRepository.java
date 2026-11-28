@@ -1,0 +1,17 @@
+package ir.atlasminds.consulting.repository;
+
+import ir.atlasminds.consulting.domain.entity.ExamineeProfile;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+public interface ExamineeProfileRepository extends JpaRepository<ExamineeProfile, UUID> {
+
+    Optional<ExamineeProfile> findByPseudonymId(UUID pseudonymId);
+
+    List<ExamineeProfile> findByOrgId(UUID orgId);
+
+    List<ExamineeProfile> findByParentAuthUserId(UUID parentAuthUserId);
+}

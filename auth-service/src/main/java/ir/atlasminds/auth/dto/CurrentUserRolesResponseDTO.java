@@ -1,0 +1,8 @@
+package ir.atlasminds.auth.dto;
+
+import java.util.List;
+
+public record CurrentUserRolesResponseDTO(
+        List<String> roles
+) {
+}
