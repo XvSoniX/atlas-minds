@@ -39,7 +39,7 @@ class Settings(BaseSettings):
     # Security & JWT
     JWT_PUBLIC_KEY_PATH: str = "./keys/public.pem"
     JWT_ISSUER: str = "http://localhost:8081"
-    JWT_AUDIENCE: str = "zango"
+    JWT_AUDIENCE: str = "nextminds"
     JWT_ALGORITHM: str = "RS256"
 
     # Eureka Service Discovery
