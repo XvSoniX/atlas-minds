@@ -1,6 +1,6 @@
-# NextMinds Nginx
+# AtlasMinds Nginx
 
-Nginx is the public HTTP entry point for the NextMinds frontend and Gateway. It uses Docker DNS on the existing `nextminds` network and forwards paths without rewriting them.
+Nginx is the public HTTP entry point for the AtlasMinds frontend and Gateway. It uses Docker DNS on the existing `atlasminds` network and forwards paths without rewriting them.
 
 ```text
 Client / next-minds.ir
@@ -29,7 +29,7 @@ Set these in the root `.env` or the environment running Compose. `.env.example` 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `NGINX_HTTP_PORT` | `80` | Host port mapped to Nginx container port 80. |
-| `FRONTEND_HOST` | `frontend` | Frontend service DNS name or network alias on `nextminds`. |
+| `FRONTEND_HOST` | `frontend` | Frontend service DNS name or network alias on `atlasminds`. |
 | `FRONTEND_PORT` | `3000` | Frontend's internal HTTP port. |
 | `GATEWAY_PORT` | `8080` | Gateway's internal listening port. |
 | `GRAFANA_PORT` | `3001` | Host-local Grafana port; Grafana still listens on 3000 inside its container. |
@@ -55,17 +55,17 @@ The frontend is not currently a Compose service and is not started by this comma
 For an independent Nginx instance with the network and Gateway already available:
 
 ```bash
-docker build -t nextminds-nginx infrastructure/nginx
-docker run -d --name nextminds-nginx-standalone --network nextminds \
+docker build -t atlasminds-nginx infrastructure/nginx
+docker run -d --name atlasminds-nginx-standalone --network atlasminds \
   -p 8088:80 -e GATEWAY_PORT=8080 \
-  -e FRONTEND_HOST=frontend -e FRONTEND_PORT=3000 nextminds-nginx
+  -e FRONTEND_HOST=frontend -e FRONTEND_PORT=3000 atlasminds-nginx
 ```
 
 Use an available host port; the standalone container is separate from the Compose service.
 
 ## Connect the frontend
 
-The existing `frontend/` is a Vite application, not currently Dockerized in the root Compose file. Add or run a frontend container on the existing `nextminds` network with the DNS name or alias `frontend`, listening on `0.0.0.0:3000` inside the container. Set `FRONTEND_HOST` and `FRONTEND_PORT` if its name or internal port differs. No frontend host port is needed for Nginx to reach it. If running Vite on the host instead, Docker must be configured with a host-reachable address; `localhost` inside Nginx refers to the Nginx container itself.
+The existing `frontend/` is a Vite application, not currently Dockerized in the root Compose file. Add or run a frontend container on the existing `atlasminds` network with the DNS name or alias `frontend`, listening on `0.0.0.0:3000` inside the container. Set `FRONTEND_HOST` and `FRONTEND_PORT` if its name or internal port differs. No frontend host port is needed for Nginx to reach it. If running Vite on the host instead, Docker must be configured with a host-reachable address; `localhost` inside Nginx refers to the Nginx container itself.
 
 Set the frontend's `VITE_API_BASE_URL=/api` when building or starting Vite so browser requests use the same origin and Nginx routes them to Gateway. Vite embeds `VITE_` variables in the frontend bundle, so rebuild the frontend after changing build-time values. The existing `frontend/.env.example` points directly to localhost Gateway for standalone development; change the frontend's local environment for the proxied deployment. Do not place secrets in `VITE_` variables. The root `FRONTEND_URL` controls Gateway's allowed CORS origin for cross-origin clients; match it to the frontend's browser origin when cross-origin access is required.
 

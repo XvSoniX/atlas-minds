@@ -1,7 +1,7 @@
 databaseChangeLog:
   - changeSet:
       id: 001-create-admin-audit-logs
-      author: nextminds
+      author: atlasminds
       changes:
         - createTable:
             tableName: admin_audit_logs

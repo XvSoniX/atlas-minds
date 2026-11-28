@@ -1,11 +1,11 @@
 ---
-name: nextminds-architecture-and-phase1-guide
-description: Complete architectural, domain, security, API, psychometric, frontend, and Phase 1 execution blueprint for the NextMinds (formerly Zango) microservices platform. Any AI coding agent working on any service or frontend slice MUST read this skill before making changes.
+name: atlasminds-architecture-and-phase1-guide
+description: Complete architectural, domain, security, API, psychometric, frontend, and Phase 1 execution blueprint for the AtlasMinds (formerly Zango) microservices platform. Any AI coding agent working on any service or frontend slice MUST read this skill before making changes.
 ---
 
 <div dir="rtl">
 
-# راهنمای جامع معماری و اجرای فاز اول پروژه NextMinds (`SKILL.md`)
+# راهنمای جامع معماری و اجرای فاز اول پروژه AtlasMinds (`SKILL.md`)
 
 **مخزن اصلی:** `https://github.com/XvSoniX/next-minds`  
 **توضیح برای ایجنت‌های هوشمند:** اگر به تازگی این مخزن را باز کرده‌اید و قرار است روی یکی از بخش‌های بک‌اند، موتور آزمون، فرانت‌اند یا زیرساخت کار کنید، این سند **نقشه قطعی و مرجع واحد حقیقت (Single Source of Truth)** برای جلوگیری از دوباره‌کاری، تخریب قراردادهای بین‌سرویسی یا کدنویسی خارج از اسکوپ فاز اول است.
@@ -65,7 +65,7 @@ description: Complete architectural, domain, security, API, psychometric, fronte
 - فرمت خطای تمام سرویس‌ها (`application/problem+json`) باید شامل فیلدهای زیر باشد تا `ApiError` در فرانت‌اند آن را پارس کند:
   ```json
   {
-    "type": "https://api.nextminds.ir/problems/...",
+    "type": "https://api.atlasminds.ir/problems/...",
     "title": "...",
     "status": 400,
     "detail": "...",

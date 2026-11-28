@@ -4,15 +4,15 @@
     <modelVersion>4.0.0</modelVersion>
 
     <parent>
-        <groupId>ir.nextminds</groupId>
-        <artifactId>nextminds</artifactId>
+        <groupId>ir.atlasminds</groupId>
+        <artifactId>atlasminds</artifactId>
         <version>0.0.1-SNAPSHOT</version>
     </parent>
 
     <artifactId>discovery-service</artifactId>
     <version>0.0.1-SNAPSHOT</version>
     <name>discovery-service</name>
-    <description>Eureka Discovery Service for NextMinds</description>
+    <description>Eureka Discovery Service for AtlasMinds</description>
 
     <dependencies>
 

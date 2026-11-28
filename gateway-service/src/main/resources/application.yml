@@ -90,13 +90,13 @@ spring:
           jws-algorithms:
             - RS256
           audiences:
-            - ${JWT_AUDIENCE:nextminds}
+            - ${JWT_AUDIENCE:atlasminds}
   messages:
     basename: i18n/message
     encoding: UTF-8
     fallback-to-system-locale: false
 
-nextminds:
+atlasminds:
   jwt:
     issuer: ${JWT_ISSUER:http://localhost:8081}
   gateway:

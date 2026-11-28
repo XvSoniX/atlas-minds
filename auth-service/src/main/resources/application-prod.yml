@@ -15,4 +15,4 @@ springdoc:
 logging:
   level:
     root: ${AUTH_LOG_LEVEL:INFO}
-    ir.nextminds.auth: ${AUTH_LOG_LEVEL:INFO}
+    ir.atlasminds.auth: ${AUTH_LOG_LEVEL:INFO}

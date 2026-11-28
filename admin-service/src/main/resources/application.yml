@@ -7,7 +7,7 @@ spring:
   profiles:
     active: ${SPRING_PROFILES_ACTIVE:dev}
   datasource:
-    url: jdbc:postgresql://${ADMIN_DB_HOST:localhost}:${ADMIN_DB_PORT:5432}/${ADMIN_DB_NAME:nextminds_admin}
+    url: jdbc:postgresql://${ADMIN_DB_HOST:localhost}:${ADMIN_DB_PORT:5432}/${ADMIN_DB_NAME:atlasminds_admin}
     username: ${ADMIN_DB_USERNAME}
     password: ${ADMIN_DB_PASSWORD}
   jpa:
@@ -55,16 +55,16 @@ logging:
     name: logs/admin/admin-service.log
   level:
     root: ${ADMIN_LOG_LEVEL:INFO}
-    ir.nextminds.admin: ${ADMIN_LOG_LEVEL:INFO}
+    ir.atlasminds.admin: ${ADMIN_LOG_LEVEL:INFO}
     com.netflix.eureka: WARN
     com.netflix.discovery: WARN
 
-nextminds:
+atlasminds:
   admin:
     jwt:
       public-key-path: ${JWT_PUBLIC_KEY_PATH:./gateway-service/keys/public.pem}
       issuer: ${JWT_ISSUER:http://localhost:8081}
-      audience: ${JWT_AUDIENCE:nextminds}
+      audience: ${JWT_AUDIENCE:atlasminds}
     auth:
       base-url: http://AUTH-SERVICE
       connect-timeout: 1s

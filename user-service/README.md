@@ -27,12 +27,12 @@ Settings are in `src/main/resources/application.yml`. Database user and password
 | `USER_SERVICE_PORT` | `8082` | HTTP port |
 | `USER_DB_HOST` | `localhost` | Database host |
 | `USER_DB_PORT` | `5432` | Database port |
-| `USER_DB_NAME` | `nextminds_user` | Database name |
+| `USER_DB_NAME` | `atlasminds_user` | Database name |
 | `USER_DB_USERNAME` | none | Database user |
 | `USER_DB_PASSWORD` | none | Database password |
 | `USER_DB_SCHEMA` | `public` | Schema for JPA and Liquibase |
 
-Schema changes go through Liquibase. Hibernate `ddl-auto` is `validate`. The accepted age range is `nextminds.user.age-limits.min/max` (8 and 16).
+Schema changes go through Liquibase. Hibernate `ddl-auto` is `validate`. The accepted age range is `atlasminds.user.age-limits.min/max` (8 and 16).
 
 ## Run
 

@@ -1,4 +1,4 @@
-# NextMinds Admin Service
+# AtlasMinds Admin Service
 
 Admin Service provides the administrative API for managing role definitions and user-role assignments, and for reviewing the audit trail of those changes. It acts as an orchestration layer: Auth Service owns users, roles, and assignments, while Admin Service owns its own audit database.
 

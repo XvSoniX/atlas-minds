@@ -1,7 +1,7 @@
-# NextMinds User Service
+# AtlasMinds User Service
 ## Master Specification & Development Roadmap
 
-**Project:** NextMinds  
+**Project:** AtlasMinds  
 **Service:** User Service  
 **Architecture:** Microservices  
 **Language:** Java 24  
@@ -16,7 +16,7 @@
 
 ## 1. Purpose and Responsibilities
 
-The User Service is responsible for managing user profiles and user-related information within the NextMinds platform.
+The User Service is responsible for managing user profiles and user-related information within the AtlasMinds platform.
 
 It owns the user profile domain and provides APIs for managing personal profile information, profile visibility, profile completion, and user preferences.
 
@@ -142,9 +142,9 @@ Do not introduce these relationships into User Service merely because they invol
 
 # PART III — PRODUCT AND DOMAIN ANALYSIS
 
-## 3. NextMinds User Domain
+## 3. AtlasMinds User Domain
 
-NextMinds is intended to serve different participants in an educational ecosystem, including students, parents, and schools.
+AtlasMinds is intended to serve different participants in an educational ecosystem, including students, parents, and schools.
 
 Therefore, the User Service must be designed to support different user experiences without introducing unnecessary coupling to future business services.
 
@@ -174,7 +174,7 @@ These concepts require their own domain analysis and may belong to future servic
 
 ### 3.3 School-Related Accounts
 
-A school may interact with NextMinds through one or more user accounts.
+A school may interact with AtlasMinds through one or more user accounts.
 
 The following distinction must be preserved:
 
@@ -375,7 +375,7 @@ User Service must own an independent PostgreSQL database.
 
 Suggested database name:
 
-`nextminds_user`
+`atlasminds_user`
 
 The exact database name must follow the existing Docker Compose and environment naming conventions.
 
@@ -440,7 +440,7 @@ Base path:
 
 `/api/v1/users`
 
-All APIs must follow existing NextMinds conventions.
+All APIs must follow existing AtlasMinds conventions.
 
 Requirements:
 
@@ -660,7 +660,7 @@ Expected validations:
 6. Required claims.
 7. Token format and supported algorithm.
 
-Use the same JWT contract as the existing NextMinds infrastructure.
+Use the same JWT contract as the existing AtlasMinds infrastructure.
 
 Do not invent new claim names.
 
@@ -688,7 +688,7 @@ For every self-service operation:
 
 ### 7.3 Authorization
 
-Authorization must use the existing NextMinds roles and security conventions.
+Authorization must use the existing AtlasMinds roles and security conventions.
 
 Auth Service owns roles.
 
@@ -718,12 +718,12 @@ Do not create roles inside User Service.
 
 ## 8. Package Organization
 
-Follow the existing NextMinds package naming conventions.
+Follow the existing AtlasMinds package naming conventions.
 
 Suggested structure:
 
 ```text
-ir.nextminds.user
+ir.atlasminds.user
 │
 ├── UserServiceApplication
 │
@@ -841,7 +841,7 @@ Examples:
 
 ## 9. Error Handling Standards
 
-Follow the existing NextMinds error-handling conventions.
+Follow the existing AtlasMinds error-handling conventions.
 
 Use RFC 9457 Problem Details where applicable.
 
@@ -867,7 +867,7 @@ Error responses must not expose:
 - JWT values.
 - Internal implementation details.
 
-The service must follow the existing NextMinds error response format, including project-specific error codes and fields where applicable.
+The service must follow the existing AtlasMinds error response format, including project-specific error codes and fields where applicable.
 
 ---
 
@@ -1025,12 +1025,12 @@ Do not start the next phase without explicit approval.
 
 Objective:
 
-Align User Service with the existing NextMinds architecture.
+Align User Service with the existing AtlasMinds architecture.
 
 Scope:
 
 1. Understand the existing parent Maven configuration and module conventions.
-2. Follow Java and Spring Boot versions already used by NextMinds.
+2. Follow Java and Spring Boot versions already used by AtlasMinds.
 3. Follow the existing package naming convention.
 4. Follow existing DTO naming.
 5. Follow existing exception handling.
@@ -1228,7 +1228,7 @@ Do not duplicate dependencies already inherited from the parent.
 
 Deliverable:
 
-A minimal User Service module consistent with NextMinds.
+A minimal User Service module consistent with AtlasMinds.
 
 ## PHASE 6 — Configuration and Database Integration
 
@@ -1402,7 +1402,7 @@ Secure profile update API.
 
 Objective:
 
-Integrate User Service with the existing NextMinds authentication architecture.
+Integrate User Service with the existing AtlasMinds authentication architecture.
 
 Scope:
 
@@ -1431,7 +1431,7 @@ Restrictions:
 
 Deliverable:
 
-User Service protected by the existing NextMinds JWT architecture.
+User Service protected by the existing AtlasMinds JWT architecture.
 
 ## PHASE 13 — Profile Visibility and Privacy
 
@@ -1612,7 +1612,7 @@ An explicit Auth/User lifecycle integration contract.
 
 Objective:
 
-Integrate User Service into the existing NextMinds deployment.
+Integrate User Service into the existing AtlasMinds deployment.
 
 Scope:
 
@@ -1633,7 +1633,7 @@ Do not refactor unrelated Docker services.
 
 Deliverable:
 
-User Service integrated into the current NextMinds infrastructure.
+User Service integrated into the current AtlasMinds infrastructure.
 
 ## PHASE 19 — API Documentation and Service Contract
 
@@ -1656,7 +1656,7 @@ Scope:
 9. Document profile privacy behavior.
 10. Keep documentation aligned with implementation.
 
-Follow the existing NextMinds API documentation approach.
+Follow the existing AtlasMinds API documentation approach.
 
 Deliverable:
 
@@ -1767,7 +1767,7 @@ The coding agent must follow these rules:
 7. Do not introduce new infrastructure without approval.
 8. Do not invent product requirements.
 9. Document unresolved decisions instead of guessing.
-10. Preserve existing NextMinds conventions.
+10. Preserve existing AtlasMinds conventions.
 11. Prefer the smallest correct implementation.
 12. Avoid unnecessary abstractions.
 13. Avoid premature optimization.
@@ -1826,4 +1826,4 @@ The User Service must follow these principles:
 11. Keep future capabilities extensible without implementing them prematurely.
 12. Prefer explicit contracts over implicit service dependencies.
 
-**The objective is not to build a large user-management system. The objective is to establish a reliable, secure, and extensible User domain that can support the future growth of NextMinds without violating microservice boundaries.**
+**The objective is not to build a large user-management system. The objective is to establish a reliable, secure, and extensible User domain that can support the future growth of AtlasMinds without violating microservice boundaries.**

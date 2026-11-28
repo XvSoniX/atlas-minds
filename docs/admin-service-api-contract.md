@@ -1,6 +1,6 @@
 # Admin Service API and integration contract
 
-Phase 3 contract for NextMinds Admin Service. This document defines the initial public API and the Auth Service delegation. It does not add the service, clients, or configuration.
+Phase 3 contract for AtlasMinds Admin Service. This document defines the initial public API and the Auth Service delegation. It does not add the service, clients, or configuration.
 
 The audit record follows [Admin Service domain and database design](admin-service-domain.md).
 
@@ -22,7 +22,7 @@ Clients call Admin Service. Admin Service calls Auth with the same administrator
 - No audit update or delete API exists.
 - Fine-grained `admin.*` permissions are not part of this contract.
 
-JWT checks match Auth and the gateway: RS256, issuer, audience `nextminds`, expiry, `roles` taken as authorities with no extra prefix. `hasRole("ADMIN")` matches `ROLE_ADMIN`.
+JWT checks match Auth and the gateway: RS256, issuer, audience `atlasminds`, expiry, `roles` taken as authorities with no extra prefix. `hasRole("ADMIN")` matches `ROLE_ADMIN`.
 
 Unknown JSON properties are rejected. Auth already sets `spring.jackson.deserialization.fail-on-unknown-properties` to `true`. Admin Service uses the same rule.
 

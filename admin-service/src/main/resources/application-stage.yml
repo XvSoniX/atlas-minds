@@ -9,4 +9,4 @@ eureka:
 logging:
   level:
     root: ${ADMIN_LOG_LEVEL:INFO}
-    ir.nextminds.admin: ${ADMIN_LOG_LEVEL:INFO}
+    ir.atlasminds.admin: ${ADMIN_LOG_LEVEL:INFO}

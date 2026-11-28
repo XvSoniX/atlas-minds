@@ -1,4 +1,4 @@
-nextminds:
+atlasminds:
   jwt:
     issuer: http://localhost:8081
 

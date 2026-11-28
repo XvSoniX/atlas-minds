@@ -1,12 +1,12 @@
 # Admin Service domain and database design
 
-Phase 2 design for NextMinds Admin Service. This document defines the initial domain and the PostgreSQL schema. It does not add the service, entities, or Liquibase changes.
+Phase 2 design for AtlasMinds Admin Service. This document defines the initial domain and the PostgreSQL schema. It does not add the service, entities, or Liquibase changes.
 
 Admin Service owns administrative workflows, this audit record, and later read-only dashboard aggregation. It does not own users, administrators, roles, permissions, credentials, account status, or profiles.
 
 The only local persistent model in the initial release is `AdminAuditLog`.
 
-Database name, when the service is added: `nextminds_admin`. Schema: `public`. Port: `8083`. Migrations: Liquibase. No foreign keys to Auth Service or User Service.
+Database name, when the service is added: `atlasminds_admin`. Schema: `public`. Port: `8083`. Migrations: Liquibase. No foreign keys to Auth Service or User Service.
 
 ## Domain model
 
