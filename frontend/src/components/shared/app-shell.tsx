@@ -12,8 +12,11 @@ import {
   Search,
   Sparkles,
   GraduationCap,
+  LogIn,
+  LogOut,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useAuth } from '@/features/auth'
 import { cn } from '@/lib/utils'
 
 export interface AppShellProps {
@@ -52,6 +55,7 @@ export function AppShell({
   showSearch = true,
 }: AppShellProps) {
   const location = useLocation()
+  const { user, isAuthenticated, logout } = useAuth()
 
   return (
     <div className="flex min-h-screen bg-surface-canvas text-foreground">
@@ -184,13 +188,43 @@ export function AppShell({
               <Bell className="size-4" />
             </Button>
 
-            {/* Quick Profile Summary on Header */}
-            <div className="flex items-center gap-2.5 rounded-full border border-border-subtle bg-surface-subtle p-1 pr-3">
-              <span className="text-xs font-medium text-foreground">کاربر سامانه</span>
-              <div className="flex size-7 items-center justify-center rounded-full bg-brand/10 font-bold text-xs text-brand">
-                AM
+            {/* Quick Profile Summary / Auth Actions on Header */}
+            {isAuthenticated && user ? (
+              <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2.5 rounded-full border border-border-subtle bg-surface-subtle p-1 pr-3">
+                  <span className="text-xs font-medium text-foreground">{user.identifier}</span>
+                  <div className="flex size-7 items-center justify-center rounded-full bg-brand/10 font-bold text-xs text-brand">
+                    {user.identifier.slice(0, 2).toUpperCase()}
+                  </div>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={() => void logout()}
+                  title="خروج از حساب"
+                  className="text-muted-foreground hover:text-destructive"
+                >
+                  <LogOut className="size-4" />
+                </Button>
               </div>
-            </div>
+            ) : (
+              <div className="flex items-center gap-2">
+                <Button
+                  asChild
+                  size="sm"
+                  variant="outline"
+                  className="rounded-xl border-border-subtle text-xs"
+                >
+                  <Link to="/login">
+                    <LogIn className="size-3.5" />
+                    <span>ورود</span>
+                  </Link>
+                </Button>
+                <Button asChild size="sm" variant="default" className="rounded-xl text-xs">
+                  <Link to="/register">ثبت‌نام</Link>
+                </Button>
+              </div>
+            )}
           </div>
         </header>
 

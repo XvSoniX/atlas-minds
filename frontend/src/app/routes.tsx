@@ -1,5 +1,6 @@
 import { createBrowserRouter, createMemoryRouter, type RouteObject } from 'react-router'
 import { AssessmentPage, SelectionLabPage } from '@/features/assessment'
+import { LoginPage, RegisterPage } from '@/features/auth'
 import { RootView } from './root-view'
 import { NotFoundView } from './not-found-view'
 
@@ -7,6 +8,14 @@ export const appRoutes: RouteObject[] = [
   {
     path: '/',
     element: <RootView />,
+  },
+  {
+    path: '/login',
+    element: <LoginPage />,
+  },
+  {
+    path: '/register',
+    element: <RegisterPage />,
   },
   {
     path: '/assessment',
