@@ -47,7 +47,7 @@ class TokenVerifier:
             )
 
         try:
-            valid_audiences = list({settings.JWT_AUDIENCE, "nextminds", "zango"})
+            valid_audiences = list({settings.JWT_AUDIENCE, "atlasminds", "nextminds", "zango"})
             payload = jwt.decode(
                 token,
                 key,

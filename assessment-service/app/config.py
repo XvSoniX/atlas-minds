@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     )
 
     # Application
-    APP_NAME: str = "Zango Adaptive Assessment Service"
+    APP_NAME: str = "AtlasMinds Adaptive Assessment Service"
     APP_VERSION: str = "0.1.0"
     APP_ENV: str = "dev"
     APP_HOST: str = "0.0.0.0"
@@ -39,7 +39,7 @@ class Settings(BaseSettings):
     # Security & JWT
     JWT_PUBLIC_KEY_PATH: str = "./keys/public.pem"
     JWT_ISSUER: str = "http://localhost:8081"
-    JWT_AUDIENCE: str = "nextminds"
+    JWT_AUDIENCE: str = "atlasminds"
     JWT_ALGORITHM: str = "RS256"
 
     # Eureka Service Discovery
