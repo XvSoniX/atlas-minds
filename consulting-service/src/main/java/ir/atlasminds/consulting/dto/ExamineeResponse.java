@@ -1,0 +1,20 @@
+package ir.atlasminds.consulting.dto;
+
+import ir.atlasminds.consulting.domain.entity.ExamineeProfile;
+
+import java.time.Instant;
+import java.util.UUID;
+
+public record ExamineeResponse(
+        UUID id,
+        UUID orgId,
+        UUID pseudonymId,
+        UUID parentAuthUserId,
+        String birthYearMonth,
+        String gradeLevel,
+        Instant createdAt
+) {
+    public static ExamineeResponse from(ExamineeProfile p) {
+        return new ExamineeResponse(p.getId(), p.getOrgId(), p.getPseudonymId(), p.getParentAuthUserId(), p.getBirthYearMonth(), p.getGradeLevel(), p.getCreatedAt());
+    }
+}

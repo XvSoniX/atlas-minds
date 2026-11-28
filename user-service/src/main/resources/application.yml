@@ -7,7 +7,7 @@ spring:
   profiles:
     active: ${SPRING_PROFILES_ACTIVE:dev}
   datasource:
-    url: jdbc:postgresql://${USER_DB_HOST:localhost}:${USER_DB_PORT:5432}/${USER_DB_NAME:nextminds_user}
+    url: jdbc:postgresql://${USER_DB_HOST:localhost}:${USER_DB_PORT:5432}/${USER_DB_NAME:atlasminds_user}
     username: ${USER_DB_USERNAME}
     password: ${USER_DB_PASSWORD}
   jpa:
@@ -55,12 +55,12 @@ logging:
     name: logs/user/user-service.log
   level:
     root: ${USER_LOG_LEVEL:INFO}
-    ir.nextminds.user: ${USER_LOG_LEVEL:INFO}
+    ir.atlasminds.user: ${USER_LOG_LEVEL:INFO}
     com.netflix.eureka: WARN
     com.netflix.discovery: WARN
 
-nextminds:
+atlasminds:
   user:
     age-limits:
       min: 8
-      max: 16
+      max: 18

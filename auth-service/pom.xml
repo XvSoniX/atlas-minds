@@ -6,14 +6,14 @@
     <modelVersion>4.0.0</modelVersion>
 
     <parent>
-        <groupId>ir.nextminds</groupId>
-        <artifactId>nextminds</artifactId>
+        <groupId>ir.atlasminds</groupId>
+        <artifactId>atlasminds</artifactId>
         <version>0.0.1-SNAPSHOT</version>
     </parent>
 
     <artifactId>auth-service</artifactId>
     <name>auth-service</name>
-    <description>Authentication Service for NextMinds</description>
+    <description>Authentication Service for AtlasMinds</description>
 
     <dependencies>
         <dependency>

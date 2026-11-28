@@ -14,6 +14,9 @@ spring:
 
             response-timeout: 5s
           default-filters:
+            - AddResponseHeader=X-Content-Type-Options, nosniff
+            - AddResponseHeader=X-Frame-Options, DENY
+            - AddResponseHeader=Referrer-Policy, no-referrer
             - name: Retry
               args:
                 retries: 1
@@ -48,6 +51,8 @@ spring:
                   - Authorization
                   - Content-Type
                   - Accept
+                  - Accept-Language
+                  - X-Correlation-ID
                 allow-credentials: false
                 max-age: 3600
 
@@ -64,6 +69,18 @@ spring:
               uri: lb://USER-SERVICE
               predicates:
                 - Path=/api/v1/users/**
+            - id: admin-service
+              uri: lb://ADMIN-SERVICE
+              predicates:
+                - Path=/api/v1/admin/**
+            - id: consulting-service
+              uri: lb://CONSULTING-SERVICE
+              predicates:
+                - Path=/api/v1/consulting/**
+            - id: assessment-service
+              uri: lb://ASSESSMENT-SERVICE
+              predicates:
+                - Path=/api/v1/assessments/**
 
   security:
     oauth2:
@@ -73,13 +90,13 @@ spring:
           jws-algorithms:
             - RS256
           audiences:
-            - ${JWT_AUDIENCE:nextminds}
+            - ${JWT_AUDIENCE:atlasminds}
   messages:
-    basename: i18n/messages
+    basename: i18n/message
     encoding: UTF-8
     fallback-to-system-locale: false
 
-nextminds:
+atlasminds:
   jwt:
     issuer: ${JWT_ISSUER:http://localhost:8081}
   gateway:
@@ -89,6 +106,7 @@ nextminds:
           paths:
             - /actuator/health
             - /actuator/health/**
+            - /actuator/prometheus
           access: PUBLIC
         - method: GET
           paths:
@@ -111,6 +129,11 @@ nextminds:
           access: ROLE
           roles:
             - ROLE_ADMIN
+        - paths:
+            - /api/v1/admin/**
+          access: ROLE
+          roles:
+            - ROLE_ADMIN
         - method: GET
           paths:
             - /api/v1/auth/roles/me
@@ -119,6 +142,15 @@ nextminds:
           paths:
             - /api/v1/auth/logout-all
             - /api/v1/auth/password/change
+          access: AUTHENTICATED
+        - paths:
+            - /api/v1/users/**
+          access: AUTHENTICATED
+        - paths:
+            - /api/v1/consulting/**
+          access: AUTHENTICATED
+        - paths:
+            - /api/v1/assessments/**
           access: AUTHENTICATED
 
 eureka:
@@ -136,7 +168,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
 
   endpoint:
     health:
@@ -159,6 +191,8 @@ resilience4j:
 #        base-config: default
 
 logging:
+  pattern:
+    level: "%5p [correlationId=%X{correlationId:-}]"
   file:
     name: logs/gateway/gateway-service.log
   level:

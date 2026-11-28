@@ -16,6 +16,7 @@ COPY pom.xml ./
 COPY discovery-service/pom.xml discovery-service/pom.xml
 COPY gateway-service/pom.xml gateway-service/pom.xml
 COPY auth-service/pom.xml auth-service/pom.xml
+COPY admin-service/pom.xml admin-service/pom.xml
 COPY consulting-service/pom.xml consulting-service/pom.xml
 
 RUN chmod +x mvnw \
@@ -35,15 +36,15 @@ ARG PORT=8080
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/* \
-    && groupadd --system --gid 10001 nextminds \
-    && useradd --system --uid 10001 --gid nextminds --home-dir /app --shell /usr/sbin/nologin nextminds \
+    && groupadd --system --gid 10001 atlasminds \
+    && useradd --system --uid 10001 --gid atlasminds --home-dir /app --shell /usr/sbin/nologin atlasminds \
     && mkdir -p /app \
-    && chown nextminds:nextminds /app
+    && chown atlasminds:atlasminds /app
 
 WORKDIR /app
-COPY --from=build --chown=nextminds:nextminds /src/app.jar /app/app.jar
+COPY --from=build --chown=atlasminds:atlasminds /src/app.jar /app/app.jar
 
-USER nextminds
+USER atlasminds
 EXPOSE ${PORT}
 ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75.0"
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]

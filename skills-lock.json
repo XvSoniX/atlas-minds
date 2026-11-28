@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "skills": {
+    "java-architect": {
+      "source": "Jeffallan/claude-skills",
+      "commit": "d98d06edb54c25cfb94017c0ef830342a34a43ba",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/java-architect/SKILL.md",
+      "computedHash": "c3d5e80388eb46a07a0021defeae3716823da3ec769945a8a5d1731b83238ec7"
+    }
+  }
+}

@@ -6,14 +6,14 @@
     <modelVersion>4.0.0</modelVersion>
 
     <parent>
-        <groupId>ir.nextminds</groupId>
-        <artifactId>nextminds</artifactId>
+        <groupId>ir.atlasminds</groupId>
+        <artifactId>atlasminds</artifactId>
         <version>0.0.1-SNAPSHOT</version>
     </parent>
 
     <artifactId>user-service</artifactId>
     <name>user-service</name>
-    <description>User Service for NextMinds</description>
+    <description>User Service for AtlasMinds</description>
 
     <dependencies>
         <dependency>
@@ -45,6 +45,12 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-liquibase</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>test</scope>
         </dependency>
     </dependencies>
 

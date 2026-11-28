@@ -7,7 +7,7 @@ spring:
   profiles:
     active: ${SPRING_PROFILES_ACTIVE:dev}
   datasource:
-    url: jdbc:postgresql://${AUTH_DB_HOST:localhost}:${AUTH_DB_PORT:5432}/${AUTH_DB_NAME:nextminds_auth}
+    url: jdbc:postgresql://${AUTH_DB_HOST:localhost}:${AUTH_DB_PORT:5432}/${AUTH_DB_NAME:atlasminds_auth}
     username: ${AUTH_DB_USERNAME}
     password: ${AUTH_DB_PASSWORD}
   jpa:
@@ -41,28 +41,30 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
   endpoint:
     health:
       show-details: never
 
 logging:
+  pattern:
+    level: "%5p [correlationId=%X{correlationId:-}]"
   file:
     name: logs/auth/auth-service.log
   level:
     root: ${AUTH_LOG_LEVEL:INFO}
-    ir.nextminds.auth: ${AUTH_LOG_LEVEL:INFO}
+    ir.atlasminds.auth: ${AUTH_LOG_LEVEL:INFO}
     com.netflix.eureka: WARN
     com.netflix.discovery: WARN
 
-nextminds:
+atlasminds:
   auth:
     jwt:
-      private-key-path: ${JWT_PRIVATE_KEY_PATH:./auth-service/keys/private.pem}
+      private-key-path: ${JWT_PRIVATE_KEY_PATH:./gateway-service/keys/private.pem}
       issuer: ${JWT_ISSUER:http://localhost:8081}
-      audience: ${JWT_AUDIENCE:nextminds}
+      audience: ${JWT_AUDIENCE:atlasminds}
       access-token-ttl: ${JWT_ACCESS_TOKEN_TTL:15m}
-      key-id: ${JWT_KEY_ID:nextminds-auth-rs256-1}
+      key-id: ${JWT_KEY_ID:atlasminds-auth-rs256-1}
     refresh-token:
       ttl: ${REFRESH_TOKEN_TTL:24h}
     password-reset:

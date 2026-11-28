@@ -10,18 +10,20 @@
         <relativePath/>
     </parent>
 
-    <groupId>ir.nextminds</groupId>
-    <artifactId>nextminds</artifactId>
+    <groupId>ir.atlasminds</groupId>
+    <artifactId>atlasminds</artifactId>
     <version>0.0.1-SNAPSHOT</version>
-    <name>nextminds</name>
+    <name>atlasminds</name>
     <packaging>pom</packaging>
-    <description>NextMinds Application</description>
+    <description>AtlasMinds Application</description>
 
     <modules>
         <module>discovery-service</module>
         <module>gateway-service</module>
         <module>auth-service</module>
+        <module>admin-service</module>
         <module>consulting-service</module>
+        <module>user-service</module>
     </modules>
 
     <properties>
@@ -48,6 +50,10 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
         </dependency>
 
         <dependency>
