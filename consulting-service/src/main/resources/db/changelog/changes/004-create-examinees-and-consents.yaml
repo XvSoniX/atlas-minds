@@ -1,0 +1,112 @@
+databaseChangeLog:
+  - changeSet:
+      id: 004-create-examinees-and-consents
+      author: atlasminds
+      changes:
+        - createTable:
+            tableName: examinee_profiles
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_examinee_profiles
+                    nullable: false
+              - column:
+                  name: org_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_examinees_org
+                    references: organizations(id)
+              - column:
+                  name: pseudonym_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uk_examinees_pseudonym_id
+              - column:
+                  name: parent_auth_user_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: birth_year_month
+                  type: varchar(7)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: grade_level
+                  type: varchar(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamp(6) with time zone
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: examinee_profiles
+            indexName: idx_examinees_parent
+            columns:
+              - column:
+                  name: parent_auth_user_id
+        - createTable:
+            tableName: parental_consents
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_parental_consents
+                    nullable: false
+              - column:
+                  name: org_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_consents_org
+                    references: organizations(id)
+              - column:
+                  name: examinee_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_consents_examinee
+                    references: examinee_profiles(id)
+              - column:
+                  name: parent_auth_user_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: consent_version
+                  type: varchar(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: accepted
+                  type: boolean
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false
+              - column:
+                  name: revoked_at
+                  type: timestamp(6) with time zone
+              - column:
+                  name: client_ip
+                  type: varchar(45)
+              - column:
+                  name: created_at
+                  type: timestamp(6) with time zone
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: parental_consents
+            indexName: idx_consents_examinee
+            columns:
+              - column:
+                  name: examinee_id
