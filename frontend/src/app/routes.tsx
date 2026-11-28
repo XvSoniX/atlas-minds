@@ -1,6 +1,7 @@
 import { createBrowserRouter, createMemoryRouter, type RouteObject } from 'react-router'
 import { AssessmentPage, SelectionLabPage } from '@/features/assessment'
 import { LoginPage, RegisterPage } from '@/features/auth'
+import { ProfilePage } from '@/features/profile'
 import { RootView } from './root-view'
 import { NotFoundView } from './not-found-view'
 
@@ -16,6 +17,10 @@ export const appRoutes: RouteObject[] = [
   {
     path: '/register',
     element: <RegisterPage />,
+  },
+  {
+    path: '/profile',
+    element: <ProfilePage />,
   },
   {
     path: '/assessment',

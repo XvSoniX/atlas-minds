@@ -14,6 +14,7 @@ import {
   GraduationCap,
   LogIn,
   LogOut,
+  UserCheck,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/features/auth'
@@ -36,6 +37,7 @@ interface NavItem {
 
 const mainNavItems: NavItem[] = [
   { label: 'میز کار و داشبورد', href: '/', icon: LayoutDashboard, exact: true },
+  { label: 'پرونده و پروفایل دانش‌آموز', href: '/profile', icon: UserCheck },
   { label: 'آزمون انطباقی شناختی', href: '/assessment', icon: BrainCircuit },
   {
     label: 'آزمایشگاه انتخاب سؤال',
