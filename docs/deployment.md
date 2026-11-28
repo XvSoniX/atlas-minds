@@ -1,11 +1,11 @@
 # Deployment
 
-One Dockerfile at the repository root builds every service. The image uses a JDK stage for Maven and a JRE stage at runtime. The process runs as the non-root user `nextminds`.
+One Dockerfile at the repository root builds every service. The image uses a JDK stage for Maven and a JRE stage at runtime. The process runs as the non-root user `atlasminds`.
 
 ```bash
-docker build --build-arg SERVICE=discovery-service --build-arg PORT=8761 -t nextminds-discovery .
-docker build --build-arg SERVICE=gateway-service --build-arg PORT=8080 -t nextminds-gateway .
-docker build --build-arg SERVICE=auth-service --build-arg PORT=8081 -t nextminds-auth .
+docker build --build-arg SERVICE=discovery-service --build-arg PORT=8761 -t atlasminds-discovery .
+docker build --build-arg SERVICE=gateway-service --build-arg PORT=8080 -t atlasminds-gateway .
+docker build --build-arg SERVICE=auth-service --build-arg PORT=8081 -t atlasminds-auth .
 ```
 
 Compose builds the same images:
@@ -35,7 +35,7 @@ Health checks call `GET /actuator/health` on Discovery, the gateway, and Auth. P
 | Gateway | Eureka | `http://discovery-service:8761/eureka/` |
 | Gateway | Auth | `lb://AUTH-SERVICE` |
 
-Host ports are `8761`, `8080`, and `8081`. PostgreSQL stays on the Docker network. Its data is the named volume `nextminds-auth-db`.
+Host ports are `8761`, `8080`, and `8081`. PostgreSQL stays on the Docker network. Its data is the named volume `atlasminds-auth-db`.
 
 Database name, user, and password come from `AUTH_DB_NAME`, `AUTH_DB_USERNAME`, and `AUTH_DB_PASSWORD`. Compose defaults are the local values in `.env.example`. Override them outside development.
 
@@ -58,7 +58,7 @@ Set `SPRING_PROFILES_ACTIVE=prod` and replace every sample value from `.env.exam
 | `AUTH_DB_PASSWORD` | Auth database password. No application or Compose default. |
 | `ADMIN_DB_PASSWORD` | Admin database password. No application or Compose default. |
 | `USER_DB_PASSWORD` | User database password. No Compose default. |
-| `AUTH_DB_USERNAME`, `ADMIN_DB_USERNAME`, `USER_DB_USERNAME` | Database users. Compose defaults the user name to `nextminds` for local use; set them explicitly in production. |
+| `AUTH_DB_USERNAME`, `ADMIN_DB_USERNAME`, `USER_DB_USERNAME` | Database users. Compose defaults the user name to `atlasminds` for local use; set them explicitly in production. |
 | `JWT_PRIVATE_KEY_FILE` | Host path of the Auth signing key. Compose default: `gateway-service/keys/private.pem`. |
 | `JWT_PUBLIC_KEY_FILE` | Host path of the matching public key. Compose default: `gateway-service/keys/public.pem`. |
 | `JWT_ISSUER`, `JWT_AUDIENCE` | Must be the same on Auth, Gateway, and Admin. |

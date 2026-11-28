@@ -6,14 +6,14 @@
     <modelVersion>4.0.0</modelVersion>
 
     <parent>
-        <groupId>ir.nextminds</groupId>
-        <artifactId>nextminds</artifactId>
+        <groupId>ir.atlasminds</groupId>
+        <artifactId>atlasminds</artifactId>
         <version>0.0.1-SNAPSHOT</version>
     </parent>
 
     <artifactId>admin-service</artifactId>
     <name>admin-service</name>
-    <description>Admin Service for NextMinds</description>
+    <description>Admin Service for AtlasMinds</description>
 
     <dependencies>
         <dependency>

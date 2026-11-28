@@ -1,7 +1,7 @@
 databaseChangeLog:
   - changeSet:
       id: 002-create-roles
-      author: nextminds
+      author: atlasminds
       changes:
         - createTable:
             tableName: roles

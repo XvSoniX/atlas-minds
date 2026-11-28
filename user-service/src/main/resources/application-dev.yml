@@ -1,4 +1,4 @@
 logging:
   level:
     root: INFO
-    ir.nextminds.user: ${USER_LOG_LEVEL:DEBUG}
+    ir.atlasminds.user: ${USER_LOG_LEVEL:DEBUG}

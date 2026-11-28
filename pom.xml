@@ -10,12 +10,12 @@
         <relativePath/>
     </parent>
 
-    <groupId>ir.nextminds</groupId>
-    <artifactId>nextminds</artifactId>
+    <groupId>ir.atlasminds</groupId>
+    <artifactId>atlasminds</artifactId>
     <version>0.0.1-SNAPSHOT</version>
-    <name>nextminds</name>
+    <name>atlasminds</name>
     <packaging>pom</packaging>
-    <description>NextMinds Application</description>
+    <description>AtlasMinds Application</description>
 
     <modules>
         <module>discovery-service</module>

@@ -1,7 +1,7 @@
 databaseChangeLog:
   - changeSet:
       id: 001-create-users
-      author: nextminds
+      author: atlasminds
       changes:
         - createTable:
             tableName: users

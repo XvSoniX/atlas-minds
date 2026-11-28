@@ -2,7 +2,7 @@ global:
   scrape_interval: 15s
 
 scrape_configs:
-  - job_name: nextminds
+  - job_name: atlasminds
     metrics_path: /actuator/prometheus
     static_configs:
       - targets:

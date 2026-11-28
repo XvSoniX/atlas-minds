@@ -16,9 +16,9 @@ eureka:
     register-with-eureka: false
     fetch-registry: false
 
-nextminds:
+atlasminds:
   admin:
     jwt:
       public-key-path: src/test/resources/keys/public.pem
       issuer: http://localhost:8081
-      audience: nextminds
+      audience: atlasminds
