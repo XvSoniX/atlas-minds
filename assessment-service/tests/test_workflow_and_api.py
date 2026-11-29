@@ -495,3 +495,37 @@ async def test_e2e_complete_flow_via_api(test_client, seeded_data):
     post_complete_resp = await client.get(f"/api/v1/assessments/{session_id}/next-question")
     # Next question on completed session returns 409 Conflict
     assert post_complete_resp.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_selection_trace_security_rbac(test_client, seeded_data):
+    """
+    VAHAB-03 Verification:
+    Tests that /api/v1/internal/simulations/selection-trace is protected by RBAC:
+    - STUDENT role -> 403 Forbidden
+    - CLINICIAN / ADMIN role -> 200 OK
+    """
+    client, user = test_client
+    payload = {
+        "seed": 42,
+        "student_age": 12,
+        "max_questions": 3,
+    }
+
+    # 1. As default STUDENT user -> 403 Forbidden
+    resp_student = await client.post("/api/v1/internal/simulations/selection-trace", json=payload)
+    assert resp_student.status_code == 403
+
+    # 2. As CLINICIAN user -> 200 OK
+    user["roles"] = ["ROLE_CLINICIAN"]
+    resp_clinician = await client.post("/api/v1/internal/simulations/selection-trace", json=payload)
+    assert resp_clinician.status_code == 200
+    data = resp_clinician.json()
+    assert data["seed"] == 42
+    assert "steps" in data
+
+    # 3. As ADMIN user -> 200 OK
+    user["roles"] = ["ADMIN"]
+    resp_admin = await client.post("/api/v1/internal/simulations/selection-trace", json=payload)
+    assert resp_admin.status_code == 200
+

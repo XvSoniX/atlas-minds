@@ -118,3 +118,17 @@ HELP.md
 # ==============================
 .agents/
 analysis/
+
+# ==============================
+# Python & Testing
+# ==============================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+!**/public.pem
