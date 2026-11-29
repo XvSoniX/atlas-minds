@@ -15,7 +15,10 @@ const SIMULATION_BASE = '/v1/internal/simulations'
 
 export const assessmentApi = {
   async startAssessment(payload: StartAssessmentRequest): Promise<StartAssessmentResult> {
-    const { data } = await apiClient.post<StartAssessmentResult>(`${ASSESSMENT_BASE}/start`, payload)
+    const { data } = await apiClient.post<StartAssessmentResult>(
+      `${ASSESSMENT_BASE}/start`,
+      payload,
+    )
     return data
   },
 
@@ -26,10 +29,7 @@ export const assessmentApi = {
     return data
   },
 
-  async submitAnswer(
-    sessionId: string,
-    payload: SubmitAnswerRequest,
-  ): Promise<SubmitAnswerResult> {
+  async submitAnswer(sessionId: string, payload: SubmitAnswerRequest): Promise<SubmitAnswerResult> {
     const { data } = await apiClient.post<SubmitAnswerResult>(
       `${ASSESSMENT_BASE}/${encodeURIComponent(sessionId)}/answers`,
       payload,

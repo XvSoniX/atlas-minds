@@ -31,6 +31,7 @@ export interface PublicQuestion {
   options: PublicQuestionOption[]
   estimated_time: number
   sequence_number: number
+  diagram?: string | null
 }
 
 export interface NextQuestionResult {

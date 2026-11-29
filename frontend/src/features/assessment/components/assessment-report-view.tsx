@@ -1,12 +1,15 @@
-import { Button } from '@/components/ui/button'
+import { Link } from 'react-router'
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
+  CheckCircle2,
+  AlertTriangle,
+  RotateCcw,
+  Sparkles,
+  Layers,
+  ArrowLeft,
+  FileText,
+} from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardFooter } from '@/components/ui/card'
 import type { AssessmentReport } from '../types/assessment.types'
 
 export interface AssessmentReportViewProps {
@@ -14,183 +17,218 @@ export interface AssessmentReportViewProps {
   onRestart: () => void
 }
 
-const QUALITY_LABELS: Record<string, { label: string; style: string }> = {
+const QUALITY_META: Record<
+  string,
+  { label: string; badgeStyle: string; icon: typeof CheckCircle2 }
+> = {
   INTERPRETABLE: {
     label: 'قابل تفسیر و معتبر (داده‌های نشست سالم)',
-    style: 'border-primary/40 bg-primary/10 text-foreground',
+    badgeStyle: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20',
+    icon: CheckCircle2,
   },
   CAUTION: {
-    label: 'قابل تفسیر با احتیاط (شواهد نیازمند بررسی تکمیلی)',
-    style: 'border-border bg-muted text-foreground',
+    label: 'قابل تفسیر با احتیاط (شواهد نیازمند بررسی تکمیلی مشاور)',
+    badgeStyle: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20',
+    icon: AlertTriangle,
   },
   INSUFFICIENT: {
     label: 'شواهد ناکافی برای استنتاج قطعی',
-    style: 'border-destructive/40 bg-destructive/10 text-foreground',
+    badgeStyle: 'bg-destructive/10 text-destructive border-destructive/20',
+    icon: AlertTriangle,
   },
 }
 
+const DIMENSION_LABELS: Record<string, { title: string; color: string }> = {
+  logical_reasoning: { title: 'استدلال منطقی', color: 'bg-chart-1' },
+  algorithmic_thinking: { title: 'تفکر الگوریتمی', color: 'bg-brand' },
+  problem_solving: { title: 'حل مسئله و خطایابی', color: 'bg-chart-3' },
+  spatial_reasoning: { title: 'ادراک فضایی و الگو', color: 'bg-chart-4' },
+  computational_thinking: { title: 'درک محاسباتی', color: 'bg-chart-2' },
+}
+
 export function AssessmentReportView({ report, onRestart }: AssessmentReportViewProps) {
-  const qualityMeta = QUALITY_LABELS[report.quality_status] ?? QUALITY_LABELS.INTERPRETABLE
+  const quality = QUALITY_META[report.quality_status] ?? QUALITY_META.INTERPRETABLE
+  const QualityIcon = quality.icon
+
+  // Overall Theta conversion from ability_overview average or default
+  const avgTheta =
+    report.ability_overview.length > 0
+      ? report.ability_overview.reduce((sum, dim) => sum + dim.ability_score, 0) /
+        report.ability_overview.length
+      : 0
+  const thetaPercent = Math.min(100, Math.max(10, Math.round(((avgTheta + 3) / 6) * 100)))
 
   return (
-    <div className="w-full max-w-[56rem] space-y-5">
-      <Card className="border-border bg-card text-card-foreground">
-        <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-            <span className="rounded-md border border-border bg-muted px-2.5 py-1">
-              گزارش تحلیلی رسمی ارزیابی شناختی
-            </span>
-            <span className="rounded-md border border-border bg-muted px-2.5 py-1">
-              وضعیت بازبینی متخصص: {report.clinician_review_status === 'PENDING_REVIEW' ? 'در انتظار تأیید مشاور' : report.clinician_review_status}
-            </span>
+    <div className="w-full max-w-[56rem] space-y-6">
+      {/* 1. Official Header Card */}
+      <Card className="overflow-hidden rounded-3xl border-border-subtle bg-card shadow-sm">
+        <div className="bg-linear-to-l from-brand-50 via-white to-brand-100/40 p-6 md:p-8 dark:from-brand-950/40 dark:via-card dark:to-card">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex items-center gap-1 rounded-full border border-brand-200 bg-brand-subtle px-3 py-1 text-xs font-semibold text-brand">
+                  <Sparkles className="size-3.5" />
+                  <span>کارنامه تحلیلی رسمی پلتفرم AtlasMinds</span>
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-semibold ${quality.badgeStyle}`}
+                >
+                  <QualityIcon className="size-3.5" />
+                  <span>{quality.label}</span>
+                </span>
+              </div>
+              <h2 className="text-xl font-bold tracking-tight text-foreground md:text-2xl">
+                نتایج ارزیابی هوش محاسباتی و تفکر الگوریتمی
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                شناسه جلسه: {report.assessment_session_id.slice(0, 12)}... • مدت زمان:{' '}
+                {Math.round(report.total_duration_seconds)} ثانیه • تعداد سؤالات پاسخ‌داده‌شده:{' '}
+                {report.total_answered_questions}
+              </p>
+            </div>
+
+            {/* Score Donut Badge */}
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-border-subtle bg-card p-4 shadow-xs">
+              <div className="relative flex size-24 items-center justify-center">
+                <svg className="size-full -rotate-90" viewBox="0 0 100 100">
+                  <circle
+                    className="text-border-subtle"
+                    strokeWidth="8"
+                    stroke="currentColor"
+                    fill="transparent"
+                    r="40"
+                    cx="50"
+                    cy="50"
+                  />
+                  <circle
+                    className="text-brand transition-all duration-1000"
+                    strokeWidth="8"
+                    strokeDasharray={251.2}
+                    strokeDashoffset={251.2 * (1 - thetaPercent / 100)}
+                    strokeLinecap="round"
+                    stroke="currentColor"
+                    fill="transparent"
+                    r="40"
+                    cx="50"
+                    cy="50"
+                  />
+                </svg>
+                <div className="absolute flex flex-col items-center justify-center text-center">
+                  <span className="text-base font-bold text-foreground">
+                    {avgTheta >= 0 ? `+${avgTheta.toFixed(2)}` : avgTheta.toFixed(2)}
+                  </span>
+                  <span className="text-[10px] text-muted-foreground">توانایی $\theta$</span>
+                </div>
+              </div>
+            </div>
           </div>
-          <CardTitle className="mt-2 text-xl">کارنامه تحلیلی مهارت‌های شناختی و تفکر الگوریتمی</CardTitle>
-          <CardDescription>
-            تعداد گویه‌های ارزیابی‌شده: {report.total_answered_questions} | مدت زمان نشست:{' '}
-            {Math.round(report.total_duration_seconds)} ثانیه | میانگین عدم قطعیت:{' '}
-            {report.confidence_audit.average_uncertainty}
-          </CardDescription>
-        </CardHeader>
+        </div>
 
-        <CardContent className="space-y-6">
-          {/* 1. Quality Gate Banner */}
-          <section className={`rounded-lg border p-4 text-sm ${qualityMeta.style}`}>
-            <div className="font-semibold">وضعیت کفایت و کیفیت نشست: {qualityMeta.label}</div>
-            {report.quality_reasons.length > 0 && (
-              <ul className="mt-1.5 list-inside list-disc space-y-0.5 text-xs text-muted-foreground">
-                {report.quality_reasons.map((r, i) => (
-                  <li key={i}>{r}</li>
-                ))}
-              </ul>
-            )}
+        <CardContent className="space-y-6 p-6 md:p-8">
+          {/* Executive Clinical Narrative */}
+          <section className="rounded-2xl border border-border-subtle bg-surface-subtle p-5">
+            <h3 className="mb-2 flex items-center gap-2 text-sm font-bold text-foreground">
+              <FileText className="size-4 text-brand" />
+              <span>تحلیل جامع عملکرد</span>
+            </h3>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              {report.general_summary}
+            </p>
           </section>
 
-          {/* 2. Executive Clinical Narrative */}
-          <section className="rounded-lg border border-border bg-muted/40 p-4 text-sm leading-relaxed text-foreground">
-            <h3 className="mb-1.5 font-semibold">تحلیل جامع عملکرد</h3>
-            <p>{report.general_summary}</p>
+          {/* 5-Dimensional Competency Profile */}
+          <section className="space-y-3">
+            <h3 className="flex items-center gap-2 text-sm font-bold text-foreground">
+              <Layers className="size-4 text-brand" />
+              <span>نمایه شایستگی ۵ بعدی شناختی</span>
+            </h3>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {report.ability_overview.map((dim) => {
+                const meta = DIMENSION_LABELS[dim.dimension_code] ?? {
+                  title: dim.dimension_name,
+                  color: 'bg-brand',
+                }
+                const dimTheta = dim.ability_score
+                const dimPercent = Math.min(
+                  100,
+                  Math.max(10, Math.round(((dimTheta + 3) / 6) * 100)),
+                )
+
+                return (
+                  <div
+                    key={dim.dimension_code}
+                    className="space-y-2 rounded-2xl border border-border-subtle bg-card p-4 shadow-2xs"
+                  >
+                    <div className="flex items-center justify-between text-xs font-semibold text-foreground">
+                      <span>{meta.title}</span>
+                      <span className="text-brand font-mono">
+                        {dimTheta >= 0 ? `+${dimTheta.toFixed(2)}` : dimTheta.toFixed(2)}
+                      </span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-border-subtle">
+                      <div
+                        className={`h-full rounded-full ${meta.color} transition-all duration-700`}
+                        style={{ width: `${dimPercent}%` }}
+                      />
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
           </section>
 
-          {/* 3. Observed Highlights */}
+          {/* Observed Highlights & Strengths */}
           {report.observed_highlights.length > 0 && (
-            <section className="space-y-2 rounded-lg border border-border bg-background p-4">
-              <h3 className="text-sm font-semibold text-foreground">مشاهدات عینی نشست</h3>
+            <section className="space-y-2.5 rounded-2xl border border-emerald-500/20 bg-emerald-500/5 p-5">
+              <h3 className="flex items-center gap-2 text-sm font-bold text-emerald-800 dark:text-emerald-300">
+                <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />
+                <span>شواهد عینی و نقاط قوت مشاهده‌شده در آزمون</span>
+              </h3>
               <ul className="list-inside list-disc space-y-1 text-xs leading-relaxed text-muted-foreground">
-                {report.observed_highlights.map((obs, idx) => (
-                  <li key={idx}>{obs}</li>
+                {report.observed_highlights.map((highlight, idx) => (
+                  <li key={idx}>{highlight}</li>
                 ))}
               </ul>
             </section>
           )}
 
-          {/* 4. Anomaly Flags */}
+          {/* Anomaly / Quality Flags */}
           {report.anomaly_flags.length > 0 && (
-            <section className="rounded-lg border border-destructive/40 bg-destructive/10 p-3.5 text-sm text-foreground">
-              <h3 className="mb-1 font-semibold">هشدارهای کیفیت پاسخ‌دهی</h3>
-              <ul className="list-inside list-disc space-y-1 text-xs">
+            <section className="space-y-2 rounded-2xl border border-destructive/20 bg-destructive/5 p-4 text-xs">
+              <h3 className="flex items-center gap-2 font-bold text-destructive">
+                <AlertTriangle className="size-4" />
+                <span>نشانگرهای کیفیت نشست</span>
+              </h3>
+              <ul className="list-inside list-disc space-y-0.5 text-muted-foreground">
                 {report.anomaly_flags.map((flag, idx) => (
                   <li key={idx}>{flag}</li>
                 ))}
               </ul>
             </section>
           )}
-
-          {/* 5. Cognitive Dimensions Visual Profile */}
-          <section className="space-y-3">
-            <h3 className="text-base font-semibold text-foreground">پروفایل تفکیکی ابعاد شناختی</h3>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {report.ability_overview.map((dim) => (
-                <div
-                  key={dim.dimension_code}
-                  className="space-y-2 rounded-lg border border-border bg-background p-4 text-sm"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-foreground">{dim.dimension_name}</span>
-                    <span className="rounded bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-                      {dim.interpretation_level}
-                    </span>
-                  </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-                    <div
-                      className="h-full rounded-full bg-primary transition-all"
-                      style={{ width: `${Math.max(5, Math.min(100, dim.percentile_rank))}%` }}
-                    />
-                  </div>
-                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                    <span>تتا (θ): {dim.ability_score}</span>
-                    <span>صدک نسبی: {dim.percentile_rank}٪</span>
-                    <span>
-                      بازه اطمینان ۹۵٪: [{dim.confidence_interval_low} تا {dim.confidence_interval_high}]
-                    </span>
-                    <span>شواهد: {dim.evidence_count} گویه</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          {/* 6. Strengths & Growth Areas */}
-          <section className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2.5 rounded-lg border border-border bg-background p-4">
-              <h3 className="text-sm font-semibold text-foreground">نقاط قوت نسبی</h3>
-              <ul className="space-y-2 text-xs text-muted-foreground">
-                {report.strengths.map((item) => (
-                  <li key={item.dimension_code}>
-                    <span className="block font-medium text-foreground">{item.title}</span>
-                    <span>{item.description}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div className="space-y-2.5 rounded-lg border border-border bg-background p-4">
-              <h3 className="text-sm font-semibold text-foreground">فرصت‌های رشد و تمرین</h3>
-              <ul className="space-y-2 text-xs text-muted-foreground">
-                {report.growth_areas.map((item) => (
-                  <li key={item.dimension_code}>
-                    <span className="block font-medium text-foreground">{item.title}</span>
-                    <span>{item.description}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </section>
-
-          {/* 7. Next Experiments & Practical Recommendations */}
-          {(report.next_experiments.length > 0 || report.recommendations.length > 0) && (
-            <section className="grid gap-4 sm:grid-cols-2">
-              {report.next_experiments.length > 0 && (
-                <div className="space-y-2 rounded-lg border border-border bg-background p-4">
-                  <h3 className="text-sm font-semibold text-foreground">گام‌ها و تمرین‌های پیشنهادی آتی</h3>
-                  <ul className="list-inside list-disc space-y-1.5 text-xs leading-relaxed text-muted-foreground">
-                    {report.next_experiments.map((exp, idx) => (
-                      <li key={idx}>{exp}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              {report.recommendations.length > 0 && (
-                <div className="space-y-2 rounded-lg border border-border bg-background p-4">
-                  <h3 className="text-sm font-semibold text-foreground">توصیه‌های مشاوره‌ای</h3>
-                  <ul className="list-inside list-disc space-y-1.5 text-xs leading-relaxed text-muted-foreground">
-                    {report.recommendations.map((rec, idx) => (
-                      <li key={idx}>{rec}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </section>
-          )}
-
-          {/* 8. Scientific & Ethical Limitations Notice */}
-          <section className="rounded-lg border border-border bg-muted/30 p-3.5 text-xs leading-relaxed text-muted-foreground">
-            <strong className="block text-foreground">مرزهای استنتاج علمی و سلب مسئولیت:</strong>
-            {report.confidence_audit.limitations_notice}
-          </section>
         </CardContent>
 
-        <CardFooter className="justify-end">
-          <Button type="button" variant="outline" onClick={onRestart}>
-            شروع ارزیابی جدید
+        <CardFooter className="flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle bg-surface-subtle/40 px-6 py-4">
+          <Button
+            asChild
+            variant="outline"
+            size="sm"
+            className="rounded-xl border-border-subtle text-xs"
+          >
+            <Link to="/" className="flex items-center gap-1.5">
+              <ArrowLeft className="size-3.5" />
+              <span>بازگشت به داشبورد</span>
+            </Link>
+          </Button>
+
+          <Button
+            type="button"
+            onClick={onRestart}
+            className="rounded-xl text-xs shadow-sm shadow-brand/20"
+          >
+            <RotateCcw className="size-3.5" />
+            <span>شروع آزمون جدید</span>
           </Button>
         </CardFooter>
       </Card>
