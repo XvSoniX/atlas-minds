@@ -1,4 +1,5 @@
 import { createBrowserRouter, createMemoryRouter, type RouteObject } from 'react-router'
+import { AdminDashboardPage } from '@/features/admin'
 import { AssessmentPage, SelectionLabPage } from '@/features/assessment'
 import { LoginPage, RegisterPage } from '@/features/auth'
 import { ProfilePage } from '@/features/profile'
@@ -21,6 +22,10 @@ export const appRoutes: RouteObject[] = [
   {
     path: '/profile',
     element: <ProfilePage />,
+  },
+  {
+    path: '/admin',
+    element: <AdminDashboardPage />,
   },
   {
     path: '/assessment',

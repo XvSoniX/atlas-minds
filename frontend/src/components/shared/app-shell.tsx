@@ -15,6 +15,7 @@ import {
   LogIn,
   LogOut,
   UserCheck,
+  Shield,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/features/auth'
@@ -33,11 +34,13 @@ interface NavItem {
   icon: React.ComponentType<{ className?: string }>
   badge?: string | number
   exact?: boolean
+  adminOnly?: boolean
 }
 
 const mainNavItems: NavItem[] = [
   { label: 'میز کار و داشبورد', href: '/', icon: LayoutDashboard, exact: true },
   { label: 'پرونده و پروفایل دانش‌آموز', href: '/profile', icon: UserCheck },
+  { label: 'پنل مدیریت ارشد', href: '/admin', icon: Shield, adminOnly: true },
   { label: 'آزمون انطباقی شناختی', href: '/assessment', icon: BrainCircuit },
   {
     label: 'آزمایشگاه انتخاب سؤال',
@@ -82,50 +85,52 @@ export function AppShell({
 
           {/* Navigation Links */}
           <nav className="flex flex-col gap-1">
-            {mainNavItems.map((item) => {
-              const isActive = item.exact
-                ? location.pathname === item.href
-                : location.pathname.startsWith(item.href) && item.href !== '/'
+            {mainNavItems
+              .filter((item) => !item.adminOnly || user?.roles?.includes('ROLE_ADMIN'))
+              .map((item) => {
+                const isActive = item.exact
+                  ? location.pathname === item.href
+                  : location.pathname.startsWith(item.href) && item.href !== '/'
 
-              const Icon = item.icon
+                const Icon = item.icon
 
-              return (
-                <Link
-                  key={item.href}
-                  to={item.href}
-                  className={cn(
-                    'group flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-150',
-                    isActive
-                      ? 'bg-brand text-brand-foreground shadow-sm shadow-brand/25'
-                      : 'text-muted-foreground hover:bg-brand-subtle hover:text-brand',
-                  )}
-                >
-                  <div className="flex items-center gap-3">
-                    <Icon
-                      className={cn(
-                        'size-4.5 shrink-0 transition-colors',
-                        isActive
-                          ? 'text-brand-foreground'
-                          : 'text-muted-foreground group-hover:text-brand',
-                      )}
-                    />
-                    <span>{item.label}</span>
-                  </div>
-                  {item.badge && (
-                    <span
-                      className={cn(
-                        'rounded-full px-2 py-0.5 text-xs font-semibold',
-                        isActive
-                          ? 'bg-brand-foreground/20 text-brand-foreground'
-                          : 'bg-brand-subtle text-brand',
-                      )}
-                    >
-                      {item.badge}
-                    </span>
-                  )}
-                </Link>
-              )
-            })}
+                return (
+                  <Link
+                    key={item.href}
+                    to={item.href}
+                    className={cn(
+                      'group flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-150',
+                      isActive
+                        ? 'bg-brand text-brand-foreground shadow-sm shadow-brand/25'
+                        : 'text-muted-foreground hover:bg-brand-subtle hover:text-brand',
+                    )}
+                  >
+                    <div className="flex items-center gap-3">
+                      <Icon
+                        className={cn(
+                          'size-4.5 shrink-0 transition-colors',
+                          isActive
+                            ? 'text-brand-foreground'
+                            : 'text-muted-foreground group-hover:text-brand',
+                        )}
+                      />
+                      <span>{item.label}</span>
+                    </div>
+                    {item.badge && (
+                      <span
+                        className={cn(
+                          'rounded-full px-2 py-0.5 text-xs font-semibold',
+                          isActive
+                            ? 'bg-brand-foreground/20 text-brand-foreground'
+                            : 'bg-brand-subtle text-brand',
+                        )}
+                      >
+                        {item.badge}
+                      </span>
+                    )}
+                  </Link>
+                )
+              })}
           </nav>
         </div>
 
