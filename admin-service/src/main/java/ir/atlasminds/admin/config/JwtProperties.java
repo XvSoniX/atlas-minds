@@ -9,7 +9,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "atlasminds.admin.jwt")
 public class JwtProperties {
 
-    private String publicKeyPath = "./gateway-service/keys/public.pem";
+    private String publicKeyPath = "./auth-service/keys/public.pem";
     private String issuer = "http://localhost:8081";
     private String audience = "atlasminds";
 }

@@ -7,6 +7,8 @@ import ir.atlasminds.consulting.dto.CreateReportRequest;
 import ir.atlasminds.consulting.dto.ParentReportResponse;
 import ir.atlasminds.consulting.dto.SignReportRequest;
 import ir.atlasminds.consulting.exception.ConsultingExceptionHandler;
+import ir.atlasminds.consulting.exception.ReportAccessDeniedException;
+import ir.atlasminds.consulting.exception.ReportNotSignedException;
 import ir.atlasminds.consulting.service.ClinicalReportService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -92,7 +94,7 @@ class ClinicalReportControllerTest {
     @Test
     void getParentReportReturns200Ok() throws Exception {
         UUID reportId = UUID.randomUUID();
-        ParentReportResponse response = new ParentReportResponse(reportId, UUID.randomUUID(), UUID.randomUUID(), "Finalized narrative", "Clinician notes", Instant.now(), "SIGNED_BY_CLINICIAN");
+        ParentReportResponse response = new ParentReportResponse(reportId, UUID.randomUUID(), UUID.randomUUID(), "Finalized narrative", "Clinician notes", Instant.now(), "SIGNED_BY_CLINICIAN", "INTERPRETABLE");
 
         when(reportService.getReportForParent(reportId)).thenReturn(response);
 
@@ -100,6 +102,30 @@ class ClinicalReportControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(reportId.toString()))
                 .andExpect(jsonPath("$.narrative").value("Finalized narrative"));
+    }
+
+    @Test
+    void unsignedParentReportReturns409() throws Exception {
+        UUID reportId = UUID.randomUUID();
+        when(reportService.getReportForParent(reportId))
+                .thenThrow(new ReportNotSignedException("Report is not yet signed and finalized by clinician"));
+
+        mockMvc.perform(get("/api/v1/consulting/parent/reports/{reportId}", reportId))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.isSuccess").value(false))
+                .andExpect(jsonPath("$.errorCode").value("REPORT_NOT_SIGNED"))
+                .andExpect(jsonPath("$.correlationId").exists());
+    }
+
+    @Test
+    void missingConsentReturns403() throws Exception {
+        UUID reportId = UUID.randomUUID();
+        when(reportService.getReportForParent(reportId))
+                .thenThrow(new ReportAccessDeniedException("Parental consent has been revoked or is not active"));
+
+        mockMvc.perform(get("/api/v1/consulting/parent/reports/{reportId}", reportId))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("REPORT_ACCESS_DENIED"));
     }
 
     @Test

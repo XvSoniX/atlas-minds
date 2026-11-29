@@ -12,7 +12,7 @@ spring:
 atlasminds:
   auth:
     jwt:
-      private-key-path: ../gateway-service/keys/private.pem
+      private-key-path: ../auth-service/keys/private.pem
 
 eureka:
   client:

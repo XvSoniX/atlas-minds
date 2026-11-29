@@ -78,7 +78,7 @@ async def test_rfc7807_validation_error_format():
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         # Send invalid payload to provisional admin questions endpoint to trigger 400 validation error
-        response = await client.post("/api/v1/admin/questions", json={"code": 123, "options": "not-a-list"})
+        response = await client.post("/api/v1/assessments/admin/questions", json={"code": 123, "options": "not-a-list"})
         assert response.status_code == 400
         assert response.headers["content-type"].startswith("application/problem+json")
         data = response.json()
@@ -89,7 +89,7 @@ async def test_rfc7807_validation_error_format():
         assert len(data["errors"]) > 0
 
 @pytest.mark.asyncio
-async def test_provisional_endpoint_returns_501():
+async def test_admin_question_bank_rejects_anonymous():
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         valid_payload = {
@@ -101,10 +101,10 @@ async def test_provisional_endpoint_returns_501():
             "difficulty": 0.0,
             "discrimination": 1.0
         }
-        response = await client.post("/api/v1/admin/questions", json=valid_payload)
-        assert response.status_code == 501
+        response = await client.post("/api/v1/assessments/admin/questions", json=valid_payload)
+        assert response.status_code == 401
         data = response.json()
-        assert data["errorCode"] == "NOT_IMPLEMENTED"
+        assert data["errorCode"] == "UNAUTHORIZED"
         assert data["isSuccess"] is False
 
 def test_eureka_client_payload_construction():

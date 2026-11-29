@@ -6,8 +6,10 @@ import ir.atlasminds.user.dto.UserResponse;
 import ir.atlasminds.user.entity.User;
 import ir.atlasminds.user.exception.BusinessRuleException;
 import ir.atlasminds.user.exception.DuplicateResourceException;
+import ir.atlasminds.user.exception.ProfileAccessDeniedException;
 import ir.atlasminds.user.exception.ResourceNotFoundException;
 import ir.atlasminds.user.repository.UserRepository;
+import ir.atlasminds.user.security.CurrentUser;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -37,16 +39,24 @@ class UserServiceTest {
     @Mock
     private UserRepository userRepository;
 
+    @Mock
+    private CurrentUser currentUser;
+
     private UserService userService;
 
     @BeforeEach
     void setUp() {
-        userService = new UserService(userRepository, FIXED_CLOCK, 8, 18);
+        userService = new UserService(userRepository, currentUser, FIXED_CLOCK, 8, 18);
+    }
+
+    private void asOwner(UUID authUserId) {
+        when(currentUser.requireSubject()).thenReturn(authUserId);
     }
 
     @Test
     void createSavesTrimmedProfile() {
         UUID authId = UUID.randomUUID();
+        asOwner(authId);
         when(userRepository.existsByAuthUserId(authId)).thenReturn(false);
         when(userRepository.saveAndFlush(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -61,6 +71,7 @@ class UserServiceTest {
     @Test
     void createRejectsDuplicateAuthUserId() {
         UUID authId = UUID.randomUUID();
+        asOwner(authId);
         when(userRepository.existsByAuthUserId(authId)).thenReturn(true);
 
         assertThatThrownBy(() -> userService.create(
@@ -70,8 +81,21 @@ class UserServiceTest {
     }
 
     @Test
+    void createRejectsAnotherUsersAuthId() {
+        UUID subject = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        asOwner(subject);
+
+        assertThatThrownBy(() -> userService.create(
+                new CreateUserRequest(other, "Sara", "Ahmadi", LocalDate.of(2015, 1, 1))))
+                .isInstanceOf(ProfileAccessDeniedException.class);
+        verify(userRepository, never()).existsByAuthUserId(any());
+    }
+
+    @Test
     void createRejectsTooYoung() {
         UUID authId = UUID.randomUUID();
+        asOwner(authId);
         when(userRepository.existsByAuthUserId(authId)).thenReturn(false);
 
         // 7 years old on 2026-06-15
@@ -83,6 +107,7 @@ class UserServiceTest {
     @Test
     void createRejectsTooOld() {
         UUID authId = UUID.randomUUID();
+        asOwner(authId);
         when(userRepository.existsByAuthUserId(authId)).thenReturn(false);
 
         // 19 years old on 2026-06-15
@@ -95,6 +120,7 @@ class UserServiceTest {
     void createAcceptsBoundaryAges() {
         UUID authIdMin = UUID.randomUUID();
         UUID authIdMax = UUID.randomUUID();
+        when(currentUser.requireSubject()).thenReturn(authIdMin, authIdMax);
         when(userRepository.existsByAuthUserId(any())).thenReturn(false);
         when(userRepository.saveAndFlush(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -119,6 +145,7 @@ class UserServiceTest {
     @Test
     void getByAuthUserIdReturnsProfile() {
         UUID authId = UUID.randomUUID();
+        asOwner(authId);
         User existing = new User(authId, "Sara", "Ahmadi", LocalDate.of(2015, 1, 1));
         when(userRepository.findByAuthUserId(authId)).thenReturn(Optional.of(existing));
 
@@ -129,8 +156,59 @@ class UserServiceTest {
     }
 
     @Test
+    void getByAuthUserIdHidesAnotherProfile() {
+        UUID subject = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        asOwner(subject);
+
+        assertThatThrownBy(() -> userService.getByAuthUserId(other))
+                .isInstanceOf(ProfileAccessDeniedException.class);
+        verify(userRepository, never()).findByAuthUserId(any());
+    }
+
+    @Test
+    void getByIdHidesAnotherProfile() {
+        UUID subject = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        UUID id = UUID.randomUUID();
+        asOwner(subject);
+        when(userRepository.findById(id)).thenReturn(Optional.of(
+                new User(other, "Sara", "Ahmadi", LocalDate.of(2015, 1, 1))));
+
+        assertThatThrownBy(() -> userService.getById(id))
+                .isInstanceOf(ProfileAccessDeniedException.class);
+    }
+
+    @Test
+    void adminCanReadAnotherProfileButCannotChangeIt() {
+        UUID adminId = UUID.randomUUID();
+        UUID ownerId = UUID.randomUUID();
+        UUID id = UUID.randomUUID();
+        User existing = new User(ownerId, "Sara", "Ahmadi", LocalDate.of(2015, 1, 1));
+        when(currentUser.isAdmin()).thenReturn(true);
+        when(currentUser.requireSubject()).thenReturn(adminId);
+        when(userRepository.findById(id)).thenReturn(Optional.of(existing));
+
+        assertThat(userService.getById(id).authUserId()).isEqualTo(ownerId);
+        assertThatThrownBy(() -> userService.update(id,
+                new UpdateUserRequest("New", "Name", LocalDate.of(2014, 1, 1))))
+                .isInstanceOf(ProfileAccessDeniedException.class);
+        verify(userRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void listIsRestrictedToAdministrators() {
+        when(currentUser.isAdmin()).thenReturn(false);
+
+        assertThatThrownBy(() -> userService.getAll(org.springframework.data.domain.PageRequest.of(0, 20)))
+                .isInstanceOf(ProfileAccessDeniedException.class);
+        verify(userRepository, never()).findAll(any(org.springframework.data.domain.Pageable.class));
+    }
+
+    @Test
     void getByAuthUserIdThrowsWhenMissing() {
         UUID authId = UUID.randomUUID();
+        asOwner(authId);
         when(userRepository.findByAuthUserId(authId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> userService.getByAuthUserId(authId))
@@ -141,6 +219,7 @@ class UserServiceTest {
     void updateChangesProfileButNotAuthUserId() {
         UUID id = UUID.randomUUID();
         UUID authId = UUID.randomUUID();
+        asOwner(authId);
         User existing = new User(authId, "Old", "Name", LocalDate.of(2015, 1, 1));
         when(userRepository.findById(id)).thenReturn(Optional.of(existing));
         when(userRepository.saveAndFlush(existing)).thenReturn(existing);
@@ -157,6 +236,7 @@ class UserServiceTest {
     void updateRejectsAgeOutOfRange() {
         UUID id = UUID.randomUUID();
         UUID authId = UUID.randomUUID();
+        asOwner(authId);
         User existing = new User(authId, "Old", "Name", LocalDate.of(2015, 1, 1));
         when(userRepository.findById(id)).thenReturn(Optional.of(existing));
 
@@ -169,7 +249,9 @@ class UserServiceTest {
     @Test
     void deleteRemovesExistingUser() {
         UUID id = UUID.randomUUID();
-        User existing = new User(UUID.randomUUID(), "Sara", "Ahmadi", LocalDate.of(2015, 1, 1));
+        UUID authId = UUID.randomUUID();
+        asOwner(authId);
+        User existing = new User(authId, "Sara", "Ahmadi", LocalDate.of(2015, 1, 1));
         when(userRepository.findById(id)).thenReturn(Optional.of(existing));
 
         userService.delete(id);

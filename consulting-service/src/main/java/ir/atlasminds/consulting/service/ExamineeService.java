@@ -10,8 +10,10 @@ import ir.atlasminds.consulting.dto.CreateExamineeRequest;
 import ir.atlasminds.consulting.dto.ExamineeResponse;
 import ir.atlasminds.consulting.dto.FamilyContextRequest;
 import ir.atlasminds.consulting.dto.FamilyContextResponse;
+import ir.atlasminds.consulting.dto.OrganizationMemberResponse;
 import ir.atlasminds.consulting.dto.SessionQualityRequest;
 import ir.atlasminds.consulting.dto.SessionQualityResponse;
+import ir.atlasminds.consulting.dto.StudentExamineeResponse;
 import ir.atlasminds.consulting.exception.DuplicateResourceException;
 import ir.atlasminds.consulting.exception.ResourceNotFoundException;
 import ir.atlasminds.consulting.repository.ExamineeProfileRepository;
@@ -24,6 +26,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -41,14 +44,45 @@ public class ExamineeService {
     public ExamineeResponse createExaminee(UUID orgId, CreateExamineeRequest request) {
         tenantAccessGuard.requireActiveMember(orgId);
 
+        if (request.studentAuthUserId() != null
+                && examineeRepository.existsByStudentAuthUserId(request.studentAuthUserId())) {
+            throw new DuplicateResourceException("An examinee is already linked to this student");
+        }
+
         ExamineeProfile profile = new ExamineeProfile(
                 orgId,
                 request.parentAuthUserId(),
                 request.birthYearMonth().strip(),
                 request.gradeLevel().strip()
         );
+        profile.setStudentAuthUserId(request.studentAuthUserId());
         ExamineeProfile saved = examineeRepository.saveAndFlush(profile);
         return ExamineeResponse.from(saved);
+    }
+
+    @Transactional(readOnly = true)
+    public List<OrganizationMemberResponse> listMyMemberships() {
+        UUID currentUserId = tenantAccessGuard.getCurrentUserId();
+        return memberRepository.findByAuthUserIdAndActiveTrue(currentUserId).stream()
+                .map(OrganizationMemberResponse::from)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public StudentExamineeResponse getMyExaminee() {
+        UUID currentUserId = tenantAccessGuard.getCurrentUserId();
+        ExamineeProfile profile = examineeRepository.findByStudentAuthUserId(currentUserId)
+                .orElseThrow(() -> new ResourceNotFoundException("No examinee profile is linked to this student"));
+        boolean activeConsent = consentRepository.existsByExamineeIdAndAcceptedTrueAndRevokedAtIsNull(profile.getId());
+        return StudentExamineeResponse.from(profile, activeConsent);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ExamineeResponse> listExaminees(UUID orgId) {
+        tenantAccessGuard.requireActiveMember(orgId);
+        return examineeRepository.findByOrgId(orgId).stream()
+                .map(ExamineeResponse::from)
+                .toList();
     }
 
     @Transactional(readOnly = true)
@@ -99,6 +133,7 @@ public class ExamineeService {
                 .orElseThrow(() -> new ResourceNotFoundException("Examinee profile not found with id " + request.examineeId()));
 
         int version = (request.versionNo() != null && request.versionNo() > 0) ? request.versionNo() : 1;
+        ReportPayloadGuard.rejectIdentityFields(request.answersJson());
 
         FamilyContext context = new FamilyContext(
                 profile.getId(),

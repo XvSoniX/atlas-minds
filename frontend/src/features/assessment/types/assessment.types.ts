@@ -94,6 +94,44 @@ export interface ConfidenceAudit {
   limitations_notice: string
 }
 
+export interface DimensionNarrative {
+  dimension_code: string
+  dimension_name: string
+  interpretation_level: string
+  level_label: string
+  lens: string
+  family_reading: string
+  relative_note: string
+}
+
+export interface TechnicalStep {
+  step: string
+  detail: string
+}
+
+export interface TechnicalDimension {
+  dimension_code: string
+  dimension_name: string
+  ability_score: number
+  uncertainty: number
+  confidence_interval_low: number
+  confidence_interval_high: number
+  percentile_rank: number
+  evidence_count: number
+  steps: TechnicalStep[]
+  verdict: string
+}
+
+export interface TechnicalAudit {
+  method_summary: string
+  session_steps: TechnicalStep[]
+  dimensions: TechnicalDimension[]
+  ranking_explanation: string
+  claim_allowed: boolean
+  claim_title: string
+  caveats: string[]
+}
+
 export interface AssessmentReport {
   report_id: string
   user_id: string
@@ -112,6 +150,8 @@ export interface AssessmentReport {
   strengths: StrengthOrGrowthItem[]
   growth_areas: StrengthOrGrowthItem[]
   confidence_audit: ConfidenceAudit
+  dimension_narratives?: DimensionNarrative[]
+  technical_audit?: TechnicalAudit
   general_summary: string
   observed_highlights: string[]
   next_experiments: string[]

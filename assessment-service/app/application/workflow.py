@@ -255,6 +255,15 @@ class AssessmentWorkflowOrchestrator:
         """
         return await self.report_service.get_or_generate_report(session_id, student_id)
 
+    async def get_clinical_assessment_report(self, session_id: str) -> AssessmentReportDTO:
+        """
+        Same rule-based report for a reviewer. Ownership stays on the session student.
+        """
+        session = await self.session_repo.get_session_with_responses(session_id)
+        if not session:
+            raise SessionNotFoundError(session_id)
+        return await self.report_service.get_or_generate_report(session_id, session.student_id)
+
     async def get_ability_history(
         self,
         student_id: str,

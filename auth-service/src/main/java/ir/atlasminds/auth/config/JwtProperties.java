@@ -11,7 +11,7 @@ import java.time.Duration;
 @ConfigurationProperties(prefix = "atlasminds.auth.jwt")
 public class JwtProperties {
 
-    private String privateKeyPath = "./gateway-service/keys/private.pem";
+    private String privateKeyPath = "./auth-service/keys/private.pem";
     private String issuer = "http://localhost:8081";
     private String audience = "atlasminds";
     private Duration accessTokenTtl = Duration.ofMinutes(15);

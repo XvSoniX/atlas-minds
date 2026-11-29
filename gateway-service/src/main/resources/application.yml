@@ -65,28 +65,56 @@ spring:
               uri: lb://AUTH-SERVICE
               predicates:
                 - Path=/api/v1/auth/**
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: authService
+                    fallbackUri: forward:/fallback
             - id: user-service
               uri: lb://USER-SERVICE
               predicates:
                 - Path=/api/v1/users/**
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: userService
+                    fallbackUri: forward:/fallback
             - id: admin-service
               uri: lb://ADMIN-SERVICE
               predicates:
                 - Path=/api/v1/admin/**
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: adminService
+                    fallbackUri: forward:/fallback
             - id: consulting-service
               uri: lb://CONSULTING-SERVICE
               predicates:
                 - Path=/api/v1/consulting/**
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: consultingService
+                    fallbackUri: forward:/fallback
             - id: assessment-service
               uri: lb://ASSESSMENT-SERVICE
               predicates:
                 - Path=/api/v1/assessments/**
+              metadata:
+                response-timeout: 30000
+                connect-timeout: 3000
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: assessmentService
+                    fallbackUri: forward:/fallback
 
   security:
     oauth2:
       resourceserver:
         jwt:
-          public-key-location: file:${JWT_PUBLIC_KEY_PATH:./gateway-service/keys/public.pem}
+          public-key-location: file:${JWT_PUBLIC_KEY_PATH:./auth-service/keys/public.pem}
           jws-algorithms:
             - RS256
           audiences:
@@ -152,6 +180,9 @@ atlasminds:
         - paths:
             - /api/v1/assessments/**
           access: AUTHENTICATED
+        - paths:
+            - /fallback
+          access: PUBLIC
 
 eureka:
   instance:
@@ -160,7 +191,7 @@ eureka:
 
   client:
     service-url:
-      defaultZone: ${EUREKA_SERVER_URL:http://root:toor123@localhost:8761/eureka/}
+      defaultZone: ${EUREKA_SERVER_URL:http://root:change-me@localhost:8761/eureka/}
     register-with-eureka: true
     fetch-registry: true
 
@@ -186,9 +217,17 @@ resilience4j:
         wait-duration-in-open-state: 10s
         automatic-transition-from-open-to-half-open-enabled: true
 
-#    instances:
-#      authService:
-#        base-config: default
+    instances:
+      authService:
+        base-config: default
+      userService:
+        base-config: default
+      adminService:
+        base-config: default
+      consultingService:
+        base-config: default
+      assessmentService:
+        base-config: default
 
 logging:
   pattern:

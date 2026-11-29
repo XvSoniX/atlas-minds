@@ -3,6 +3,7 @@ package ir.atlasminds.consulting.controller;
 import ir.atlasminds.consulting.dto.ClinicalReportResponse;
 import ir.atlasminds.consulting.dto.CreateReportRequest;
 import ir.atlasminds.consulting.dto.ParentReportResponse;
+import ir.atlasminds.consulting.dto.ParentReportSummaryResponse;
 import ir.atlasminds.consulting.dto.SignReportRequest;
 import ir.atlasminds.consulting.service.ClinicalReportService;
 import jakarta.validation.Valid;
@@ -42,6 +43,11 @@ public class ClinicalReportController {
     @PostMapping("/reports/{reportId}/sign")
     public ClinicalReportResponse signReport(@PathVariable UUID reportId, @RequestBody SignReportRequest request) {
         return reportService.signReport(reportId, request);
+    }
+
+    @GetMapping("/parent/reports")
+    public List<ParentReportSummaryResponse> listReportsForParent() {
+        return reportService.listReportsForParent();
     }
 
     @GetMapping("/parent/reports/{reportId}")

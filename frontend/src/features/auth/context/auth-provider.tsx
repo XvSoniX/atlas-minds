@@ -17,6 +17,11 @@ const STORAGE_KEYS = {
   USER: 'atlasminds_auth_user',
 }
 
+function rolesMatch(held: string, required: string): boolean {
+  const bare = (value: string) => value.replace(/^ROLE_/, '')
+  return held === required || bare(held) === bare(required)
+}
+
 export interface AuthProviderProps {
   children: ReactNode
 }
@@ -181,7 +186,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   const hasRole = useCallback(
     (role: UserRole): boolean => {
-      return Boolean(user?.roles?.includes(role))
+      return Boolean(user?.roles?.some((held) => rolesMatch(held, role)))
     },
     [user],
   )
@@ -189,7 +194,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const hasAnyRole = useCallback(
     (rolesToCheck: UserRole[]): boolean => {
       if (!user?.roles || user.roles.length === 0) return false
-      return rolesToCheck.some((r) => user.roles.includes(r))
+      return rolesToCheck.some((required) => user.roles.some((held) => rolesMatch(held, required)))
     },
     [user],
   )

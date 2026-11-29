@@ -100,6 +100,7 @@ class QuestionVersionModel(Base, TimestampMixin):
     min_age: Mapped[int] = mapped_column(Integer, default=10, nullable=False)
     max_age: Mapped[int] = mapped_column(Integer, default=18, nullable=False)
     estimated_time: Mapped[int] = mapped_column(Integer, default=60, nullable=False)
+    diagram: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     # Dimensions vector (map of dimension_code -> weight in [0, 1])
     dimensions: Mapped[Dict[str, float]] = mapped_column(JSON, nullable=False)

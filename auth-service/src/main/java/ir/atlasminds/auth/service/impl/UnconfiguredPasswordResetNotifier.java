@@ -2,9 +2,11 @@ package ir.atlasminds.auth.service.impl;
 
 import ir.atlasminds.auth.service.PasswordResetNotifier;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.stereotype.Component;
 
 @Component
+@ConditionalOnExpression("'${spring.mail.host:}'.isBlank()")
 @Slf4j
 public class UnconfiguredPasswordResetNotifier implements PasswordResetNotifier {
 

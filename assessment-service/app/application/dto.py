@@ -62,6 +62,7 @@ class PublicQuestionDTO(BaseModel):
     options: List[PublicQuestionOptionDTO]
     estimated_time: int
     sequence_number: int
+    diagram: Optional[str] = None
 
 
 class NextQuestionResultDTO(BaseModel):
@@ -197,6 +198,48 @@ class ConfidenceAuditDTO(BaseModel):
     limitations_notice: str
 
 
+class DimensionNarrativeDTO(BaseModel):
+    """Family-facing reading of one dimension, tied to that dimension's scores."""
+    dimension_code: str
+    dimension_name: str
+    interpretation_level: str
+    level_label: str
+    lens: str
+    family_reading: str
+    relative_note: str
+
+
+class TechnicalStepDTO(BaseModel):
+    """One visible calculation step inside the technical audit."""
+    step: str
+    detail: str
+
+
+class TechnicalDimensionDTO(BaseModel):
+    """Score-to-verdict trace for a single dimension."""
+    dimension_code: str
+    dimension_name: str
+    ability_score: float
+    uncertainty: float
+    confidence_interval_low: float
+    confidence_interval_high: float
+    percentile_rank: int
+    evidence_count: int
+    steps: List[TechnicalStepDTO]
+    verdict: str
+
+
+class TechnicalAuditDTO(BaseModel):
+    """Glass-box explanation of why a relative strength was or was not claimed."""
+    method_summary: str
+    session_steps: List[TechnicalStepDTO]
+    dimensions: List[TechnicalDimensionDTO]
+    ranking_explanation: str
+    claim_allowed: bool
+    claim_title: str
+    caveats: List[str]
+
+
 class AssessmentReportDTO(BaseModel):
     """Structured analytical assessment report suitable for parents and clinicians."""
     model_config = ConfigDict(from_attributes=True)
@@ -218,6 +261,8 @@ class AssessmentReportDTO(BaseModel):
     strengths: List[StrengthOrGrowthItemDTO]
     growth_areas: List[StrengthOrGrowthItemDTO]
     confidence_audit: ConfidenceAuditDTO
+    dimension_narratives: List[DimensionNarrativeDTO] = Field(default_factory=list)
+    technical_audit: Optional[TechnicalAuditDTO] = None
     general_summary: str
     observed_highlights: List[str] = Field(default_factory=list)
     next_experiments: List[str] = Field(default_factory=list)

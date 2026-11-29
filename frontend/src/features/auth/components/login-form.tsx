@@ -143,6 +143,11 @@ export function LoginForm() {
             <span>{isLoading ? 'در حال ورود...' : 'ورود به حساب کاربری'}</span>
           </Button>
 
+          <div className="text-center text-xs">
+            <Link to="/forgot-password" className="font-semibold text-brand hover:underline">
+              رمز را فراموش کرده‌ام
+            </Link>
+          </div>
           <div className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
             <span>حساب کاربری ندارید؟</span>
             <Link

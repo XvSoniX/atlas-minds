@@ -26,14 +26,9 @@ export interface ItemJudgeCardProps {
 export function ItemJudgeCard({
   targetId,
   targetVersion = '1.0',
-  questionText = 'کدام قطعه کد زیر شرط حلقه بی‌نهایت را ایجاد می‌کند؟',
-  options = [
-    { key: 'A', text: 'while (i < 10) { i++; }' },
-    { key: 'B', text: 'while (true) { if (breakCondition) break; }' },
-    { key: 'C', text: 'while (x > 0) { x = x + 1; }' },
-    { key: 'D', text: 'for (let i=0; i<5; i++) {}' },
-  ],
-  correctKey = 'C',
+  questionText,
+  options = [],
+  correctKey,
   onComplete,
 }: ItemJudgeCardProps) {
   const [relevance, setRelevance] = useState<number>(4)
@@ -189,7 +184,9 @@ export function ItemJudgeCard({
 
         {/* Question Content Display */}
         <div className="rounded-2xl border border-border-subtle bg-surface-subtle p-4 space-y-3">
-          <p className="text-xs font-bold text-foreground leading-relaxed">{questionText}</p>
+          <p className="text-xs font-bold text-foreground leading-relaxed">
+            {questionText ?? `داوری هدف ${targetId}`}
+          </p>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs">
             {options.map((opt) => (
               <div

@@ -41,6 +41,19 @@ public class GlobalExceptionHandler {
         return createProblem(HttpStatusCode.valueOf(422), "Unprocessable Content", ex.getMessage(), "AGE_OUT_OF_RANGE", request, null);
     }
 
+    @ExceptionHandler(ProfileAccessDeniedException.class)
+    public ProblemDetail handleProfileAccessDenied(ProfileAccessDeniedException ex, HttpServletRequest request) {
+        return createProblem(HttpStatus.FORBIDDEN, "Forbidden", ex.getMessage(), "PROFILE_ACCESS_DENIED", request, null);
+    }
+
+    public ProblemDetail unauthorized(HttpServletRequest request) {
+        return createProblem(HttpStatus.UNAUTHORIZED, "Unauthorized", "Authentication is required", "UNAUTHORIZED", request, null);
+    }
+
+    public ProblemDetail forbidden(HttpServletRequest request) {
+        return createProblem(HttpStatus.FORBIDDEN, "Forbidden", "Access denied", "FORBIDDEN", request, null);
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ProblemDetail handleValidation(MethodArgumentNotValidException ex, HttpServletRequest request) {
         Map<String, String> fieldErrors = new LinkedHashMap<>();

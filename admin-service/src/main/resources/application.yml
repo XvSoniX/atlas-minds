@@ -35,7 +35,7 @@ eureka:
     instance-id: ${spring.application.name}:${server.port}
   client:
     service-url:
-      defaultZone: ${EUREKA_SERVER_URL:http://root:toor123@localhost:8761/eureka/}
+      defaultZone: ${EUREKA_SERVER_URL:http://root:change-me@localhost:8761/eureka/}
     register-with-eureka: true
     fetch-registry: true
 
@@ -62,7 +62,7 @@ logging:
 atlasminds:
   admin:
     jwt:
-      public-key-path: ${JWT_PUBLIC_KEY_PATH:./gateway-service/keys/public.pem}
+      public-key-path: ${JWT_PUBLIC_KEY_PATH:./auth-service/keys/public.pem}
       issuer: ${JWT_ISSUER:http://localhost:8081}
       audience: ${JWT_AUDIENCE:atlasminds}
     auth:

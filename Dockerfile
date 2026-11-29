@@ -18,6 +18,7 @@ COPY gateway-service/pom.xml gateway-service/pom.xml
 COPY auth-service/pom.xml auth-service/pom.xml
 COPY admin-service/pom.xml admin-service/pom.xml
 COPY consulting-service/pom.xml consulting-service/pom.xml
+COPY user-service/pom.xml user-service/pom.xml
 
 RUN chmod +x mvnw \
     && ./mvnw -B -ntp -pl "${SERVICE}" -am -DskipTests dependency:go-offline

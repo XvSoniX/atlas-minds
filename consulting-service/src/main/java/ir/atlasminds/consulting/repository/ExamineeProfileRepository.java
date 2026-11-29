@@ -11,6 +11,10 @@ public interface ExamineeProfileRepository extends JpaRepository<ExamineeProfile
 
     Optional<ExamineeProfile> findByPseudonymId(UUID pseudonymId);
 
+    Optional<ExamineeProfile> findByStudentAuthUserId(UUID studentAuthUserId);
+
+    boolean existsByStudentAuthUserId(UUID studentAuthUserId);
+
     List<ExamineeProfile> findByOrgId(UUID orgId);
 
     List<ExamineeProfile> findByParentAuthUserId(UUID parentAuthUserId);

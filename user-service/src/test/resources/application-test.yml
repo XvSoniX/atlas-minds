@@ -18,3 +18,11 @@ spring:
 eureka:
   client:
     enabled: false
+    register-with-eureka: false
+    fetch-registry: false
+
+atlasminds:
+  jwt:
+    public-key-path: classpath:keys/public.pem
+    issuer: http://localhost:8081
+    audience: atlasminds

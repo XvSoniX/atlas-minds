@@ -15,6 +15,8 @@ public record CreateExamineeRequest(
         String birthYearMonth,
 
         @NotBlank(message = "Grade level is required")
-        String gradeLevel
+        String gradeLevel,
+
+        UUID studentAuthUserId
 ) {
 }

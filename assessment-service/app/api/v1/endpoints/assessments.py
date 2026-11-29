@@ -4,7 +4,7 @@ from typing import Dict, Any, List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.infrastructure.persistence.database import get_db_session
-from app.infrastructure.security.jwt import get_current_user, AuthenticatedUser
+from app.infrastructure.security.jwt import get_current_user, require_any_role, AuthenticatedUser
 from app.application.workflow import AssessmentWorkflowOrchestrator
 from app.application.dto import (
     StartAssessmentCommand,
@@ -281,4 +281,33 @@ async def get_assessment_report(
     except Exception as e:
         from app.infrastructure.logging.logger import logger
         logger.error(f"Error in get_assessment_report: {e}", exc_info=True)
+        raise translate_service_exception(e)
+
+
+CLINICAL_REPORT_ROLES = [
+    "CLINICIAN",
+    "SCHOOL_COUNSELOR",
+    "PSYCHOMETRICIAN",
+    "CLINIC_ADMIN",
+]
+
+
+@router.get(
+    "/{assessment_id}/clinical-report",
+    status_code=status.HTTP_200_OK,
+    response_model=AssessmentReportDTO,
+    summary="Clinical read of the rule-based report",
+    description="Same RULE_BASED_ANALYTICAL report for reviewers. Item keys and IRT parameters are not part of this contract.",
+)
+async def get_clinical_assessment_report(
+    assessment_id: str,
+    _: AuthenticatedUser = Depends(require_any_role(CLINICAL_REPORT_ROLES)),
+    db: AsyncSession = Depends(get_db_session),
+) -> AssessmentReportDTO:
+    orchestrator = AssessmentWorkflowOrchestrator(db)
+    try:
+        return await orchestrator.get_clinical_assessment_report(assessment_id)
+    except Exception as e:
+        from app.infrastructure.logging.logger import logger
+        logger.error(f"Error in get_clinical_assessment_report: {e}", exc_info=True)
         raise translate_service_exception(e)

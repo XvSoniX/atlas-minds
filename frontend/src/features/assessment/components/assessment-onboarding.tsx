@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { BrainCircuit, ShieldCheck, UserCheck, AlertCircle, ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -13,6 +13,19 @@ import {
 import { Input } from '@/components/ui/input'
 import { useAuth } from '@/features/auth'
 import { useProfile } from '@/features/profile'
+import { ApiError, apiClient, apiRequest } from '@/services/api'
+
+interface StudentExamineeGate {
+  id: string
+  activeConsent: boolean
+}
+
+type ExamineeGateState =
+  | { status: 'anonymous' }
+  | { status: 'loading' }
+  | { status: 'ready'; activeConsent: boolean }
+  | { status: 'missing' }
+  | { status: 'error' }
 
 export interface AssessmentOnboardingProps {
   isSubmitting: boolean
@@ -27,6 +40,39 @@ export function AssessmentOnboarding({ isSubmitting, onStart }: AssessmentOnboar
   const [profileCode] = useState<string>('TECHNICAL_TALENT_V1')
   const [parentalConsent, setParentalConsent] = useState<boolean>(false)
   const [validationError, setValidationError] = useState<string | null>(null)
+  const [examineeGate, setExamineeGate] = useState<ExamineeGateState>({ status: 'loading' })
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setExamineeGate({ status: 'anonymous' })
+      return
+    }
+    let cancelled = false
+    setExamineeGate({ status: 'loading' })
+    apiRequest<StudentExamineeGate>(apiClient, {
+      method: 'GET',
+      url: '/v1/consulting/me/examinee',
+    })
+      .then((body) => {
+        if (!cancelled) {
+          setExamineeGate({ status: 'ready', activeConsent: Boolean(body.activeConsent) })
+        }
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return
+        if (err instanceof ApiError && err.status === 404) {
+          setExamineeGate({ status: 'missing' })
+          return
+        }
+        setExamineeGate({ status: 'error' })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [isAuthenticated])
+
+  const serverConsentReady = examineeGate.status === 'ready' && examineeGate.activeConsent
+  const startBlocked = !isAuthenticated || !serverConsentReady || !parentalConsent
 
   // Use profile age if authenticated and profile is complete, otherwise use input age
   const effectiveAge = isAuthenticated && isComplete && ageYears > 0 ? ageYears : Number(manualAge)
@@ -37,8 +83,23 @@ export function AssessmentOnboarding({ isSubmitting, onStart }: AssessmentOnboar
       setValidationError('سن دانش‌آموز جهت شرکت در ارزیابی باید بین ۸ تا ۱۸ سال باشد.')
       return
     }
+    if (!isAuthenticated) {
+      setValidationError('برای شروع آزمون باید با حساب دانش‌آموز وارد شده باشید.')
+      return
+    }
+    if (examineeGate.status === 'loading') {
+      return
+    }
+    if (examineeGate.status === 'missing') {
+      setValidationError('پروندهٔ مشاور برای این دانش‌آموز پیدا نشد. شناسهٔ احراز باید روی مراجع ثبت شده باشد.')
+      return
+    }
+    if (examineeGate.status !== 'ready' || !examineeGate.activeConsent) {
+      setValidationError('رضایت فعال والد روی پروندهٔ مشاور ثبت نشده است. بدون آن آزمون شروع نمی‌شود.')
+      return
+    }
     if (!parentalConsent) {
-      setValidationError('تأیید رضایت‌نامه آگاهانه والدین یا سرپرست قانونی پیش از شروع الزامی است.')
+      setValidationError('تأیید متن رضایت‌نامه پیش از شروع الزامی است.')
       return
     }
     setValidationError(null)
@@ -105,6 +166,22 @@ export function AssessmentOnboarding({ isSubmitting, onStart }: AssessmentOnboar
             </div>
           ) : null}
 
+          {examineeGate.status === 'missing' && (
+            <div className="rounded-2xl border border-destructive/20 bg-destructive/10 p-4 text-xs text-destructive">
+              این حساب به پروندهٔ مراجع وصل نیست. مشاور باید شناسهٔ احراز دانش‌آموز را روی مراجع ثبت کند.
+            </div>
+          )}
+          {examineeGate.status === 'ready' && !examineeGate.activeConsent && (
+            <div className="rounded-2xl border border-destructive/20 bg-destructive/10 p-4 text-xs text-destructive">
+              رضایت فعال برای این پرونده ثبت نشده است. تا ثبت رضایت، شروع آزمون بسته است.
+            </div>
+          )}
+          {examineeGate.status === 'anonymous' && (
+            <div className="rounded-2xl border border-border-subtle bg-surface-subtle p-4 text-xs text-muted-foreground">
+              ورود با حساب دانش‌آموز لازم است. آزمون بدون پرونده و رضایت فعال شروع نمی‌شود.
+            </div>
+          )}
+
           {/* Fallback Age Input if not authenticated or profile incomplete */}
           {(!isAuthenticated || !isComplete) && (
             <div className="space-y-1.5">
@@ -164,7 +241,7 @@ export function AssessmentOnboarding({ isSubmitting, onStart }: AssessmentOnboar
 
           <Button
             type="submit"
-            disabled={isSubmitting}
+            disabled={isSubmitting || startBlocked || examineeGate.status === 'loading'}
             className="rounded-xl shadow-sm shadow-brand/25"
           >
             {isSubmitting ? 'در حال آماده‌سازی نشست...' : 'ورود به محیط سنجش'}
