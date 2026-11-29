@@ -16,6 +16,7 @@ import {
   LogOut,
   UserCheck,
   Shield,
+  ClipboardCheck,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/features/auth'
@@ -35,12 +36,19 @@ interface NavItem {
   badge?: string | number
   exact?: boolean
   adminOnly?: boolean
+  requiredRoles?: string[]
 }
 
 const mainNavItems: NavItem[] = [
   { label: 'میز کار و داشبورد', href: '/', icon: LayoutDashboard, exact: true },
   { label: 'پرونده و پروفایل دانش‌آموز', href: '/profile', icon: UserCheck },
   { label: 'پنل مدیریت ارشد', href: '/admin', icon: Shield, adminOnly: true },
+  {
+    label: 'میزکار مشاور و روان‌سنجی',
+    href: '/clinician',
+    icon: ClipboardCheck,
+    requiredRoles: ['CLINICIAN', 'CLINIC_ADMIN', 'PSYCHOMETRICIAN', 'ROLE_ADMIN'],
+  },
   { label: 'آزمون انطباقی شناختی', href: '/assessment', icon: BrainCircuit },
   {
     label: 'آزمایشگاه انتخاب سؤال',
@@ -86,7 +94,16 @@ export function AppShell({
           {/* Navigation Links */}
           <nav className="flex flex-col gap-1">
             {mainNavItems
-              .filter((item) => !item.adminOnly || user?.roles?.includes('ROLE_ADMIN'))
+              .filter((item) => {
+                if (item.adminOnly && !user?.roles?.includes('ROLE_ADMIN')) return false
+                if (
+                  item.requiredRoles &&
+                  !item.requiredRoles.some((role) => user?.roles?.includes(role))
+                ) {
+                  return false
+                }
+                return true
+              })
               .map((item) => {
                 const isActive = item.exact
                   ? location.pathname === item.href

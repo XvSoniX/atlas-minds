@@ -2,6 +2,7 @@ import { createBrowserRouter, createMemoryRouter, type RouteObject } from 'react
 import { AdminDashboardPage } from '@/features/admin'
 import { AssessmentPage, SelectionLabPage } from '@/features/assessment'
 import { LoginPage, RegisterPage } from '@/features/auth'
+import { ClinicianWorkspacePage } from '@/features/clinician'
 import { ProfilePage } from '@/features/profile'
 import { RootView } from './root-view'
 import { NotFoundView } from './not-found-view'
@@ -26,6 +27,10 @@ export const appRoutes: RouteObject[] = [
   {
     path: '/admin',
     element: <AdminDashboardPage />,
+  },
+  {
+    path: '/clinician',
+    element: <ClinicianWorkspacePage />,
   },
   {
     path: '/assessment',
