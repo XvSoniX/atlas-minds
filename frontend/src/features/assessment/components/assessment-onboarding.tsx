@@ -40,31 +40,40 @@ export function AssessmentOnboarding({ isSubmitting, onStart }: AssessmentOnboar
   const [profileCode] = useState<string>('TECHNICAL_TALENT_V1')
   const [parentalConsent, setParentalConsent] = useState<boolean>(false)
   const [validationError, setValidationError] = useState<string | null>(null)
-  const [examineeGate, setExamineeGate] = useState<ExamineeGateState>({ status: 'loading' })
+  const gateKey = isAuthenticated ? 'authenticated' : 'anonymous'
+  const [fetchedGate, setFetchedGate] = useState<{ key: string; state: ExamineeGateState }>({
+    key: 'anonymous',
+    state: { status: 'anonymous' },
+  })
+  const examineeGate: ExamineeGateState =
+    fetchedGate.key === gateKey
+      ? fetchedGate.state
+      : isAuthenticated
+        ? { status: 'loading' }
+        : { status: 'anonymous' }
 
   useEffect(() => {
-    if (!isAuthenticated) {
-      setExamineeGate({ status: 'anonymous' })
-      return
-    }
+    if (!isAuthenticated) return
     let cancelled = false
-    setExamineeGate({ status: 'loading' })
     apiRequest<StudentExamineeGate>(apiClient, {
       method: 'GET',
       url: '/v1/consulting/me/examinee',
     })
       .then((body) => {
         if (!cancelled) {
-          setExamineeGate({ status: 'ready', activeConsent: Boolean(body.activeConsent) })
+          setFetchedGate({
+            key: 'authenticated',
+            state: { status: 'ready', activeConsent: Boolean(body.activeConsent) },
+          })
         }
       })
       .catch((err: unknown) => {
         if (cancelled) return
         if (err instanceof ApiError && err.status === 404) {
-          setExamineeGate({ status: 'missing' })
+          setFetchedGate({ key: 'authenticated', state: { status: 'missing' } })
           return
         }
-        setExamineeGate({ status: 'error' })
+        setFetchedGate({ key: 'authenticated', state: { status: 'error' } })
       })
     return () => {
       cancelled = true

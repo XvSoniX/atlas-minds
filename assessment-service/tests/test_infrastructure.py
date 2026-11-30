@@ -2,6 +2,7 @@ import pytest
 import uuid
 from httpx import AsyncClient, ASGITransport
 from app.main import app, CORRELATION_ID_HEADER
+from app.infrastructure.security.jwt import get_current_user, AuthenticatedUser
 from app.config import settings
 from app.infrastructure.eureka.client import EurekaClient
 from app.engine.protocols import (
@@ -76,17 +77,23 @@ async def test_openapi_schema_accessible():
 @pytest.mark.asyncio
 async def test_rfc7807_validation_error_format():
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
-        # Send invalid payload to provisional admin questions endpoint to trigger 400 validation error
-        response = await client.post("/api/v1/assessments/admin/questions", json={"code": 123, "options": "not-a-list"})
-        assert response.status_code == 400
-        assert response.headers["content-type"].startswith("application/problem+json")
-        data = response.json()
-        assert data["isSuccess"] is False
-        assert data["errorCode"] == "BAD_REQUEST"
-        assert "correlationId" in data
-        assert "errors" in data
-        assert len(data["errors"]) > 0
+    app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser("admin-1", ["ROLE_ADMIN"])
+    try:
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            response = await client.post(
+                "/api/v1/assessments/admin/questions",
+                json={"code": 123, "options": "not-a-list"},
+            )
+            assert response.status_code == 400
+            assert response.headers["content-type"].startswith("application/problem+json")
+            data = response.json()
+            assert data["isSuccess"] is False
+            assert data["errorCode"] == "BAD_REQUEST"
+            assert "correlationId" in data
+            assert "errors" in data
+            assert len(data["errors"]) > 0
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
 
 @pytest.mark.asyncio
 async def test_admin_question_bank_rejects_anonymous():
