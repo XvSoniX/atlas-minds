@@ -34,6 +34,9 @@ public class ExamineeProfile {
     @Column(name = "parent_auth_user_id", nullable = false)
     private UUID parentAuthUserId;
 
+    @Column(name = "student_auth_user_id", unique = true)
+    private UUID studentAuthUserId;
+
     @Column(name = "birth_year_month", nullable = false, length = 7)
     private String birthYearMonth;
 

@@ -8,6 +8,7 @@ import type {
 } from '../types/admin.types'
 
 const ADMIN_BASE = '/api/v1/admin'
+const QUESTION_BANK = '/api/v1/assessments/admin/questions'
 
 export const adminApi = {
   /**
@@ -102,4 +103,49 @@ export const adminApi = {
       url: `${ADMIN_BASE}/audit-logs/${auditId}`,
     })
   },
+
+  async listQuestions(): Promise<QuestionBankItem[]> {
+    return apiRequest<QuestionBankItem[]>(apiClient, {
+      method: 'GET',
+      url: QUESTION_BANK,
+    })
+  },
+
+  async createQuestion(payload: CreateQuestionRequest): Promise<QuestionBankItem> {
+    return apiRequest<QuestionBankItem>(apiClient, {
+      method: 'POST',
+      url: QUESTION_BANK,
+      data: payload,
+    })
+  },
+
+  async activateQuestion(questionId: number): Promise<QuestionBankItem> {
+    return apiRequest<QuestionBankItem>(apiClient, {
+      method: 'POST',
+      url: `${QUESTION_BANK}/${questionId}/activate`,
+    })
+  },
+}
+
+export interface QuestionBankItem {
+  id: number
+  code: string
+  content: string
+  min_age: number
+  max_age: number
+  status: string
+  is_active: boolean
+}
+
+export interface CreateQuestionRequest {
+  code: string
+  content: string
+  options: { key: string; text: string }[]
+  correct_answer: string
+  dimensions: Record<string, number>
+  difficulty: number
+  discrimination: number
+  guessing?: number
+  min_age: number
+  max_age: number
 }

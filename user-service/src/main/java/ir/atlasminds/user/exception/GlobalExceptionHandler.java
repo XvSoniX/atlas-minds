@@ -5,6 +5,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -39,6 +40,24 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BusinessRuleException.class)
     public ProblemDetail handleBusinessRule(BusinessRuleException ex, HttpServletRequest request) {
         return createProblem(HttpStatusCode.valueOf(422), "Unprocessable Content", ex.getMessage(), "AGE_OUT_OF_RANGE", request, null);
+    }
+
+    @ExceptionHandler(ProfileAccessDeniedException.class)
+    public ProblemDetail handleProfileAccessDenied(ProfileAccessDeniedException ex, HttpServletRequest request) {
+        return createProblem(HttpStatus.FORBIDDEN, "Forbidden", ex.getMessage(), "PROFILE_ACCESS_DENIED", request, null);
+    }
+
+    public ProblemDetail unauthorized(HttpServletRequest request) {
+        return createProblem(HttpStatus.UNAUTHORIZED, "Unauthorized", "Authentication is required", "UNAUTHORIZED", request, null);
+    }
+
+    public ProblemDetail forbidden(HttpServletRequest request) {
+        return createProblem(HttpStatus.FORBIDDEN, "Forbidden", "Access denied", "FORBIDDEN", request, null);
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ProblemDetail handleAccessDenied(AccessDeniedException ex, HttpServletRequest request) {
+        return forbidden(request);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

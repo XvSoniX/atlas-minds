@@ -47,6 +47,16 @@ public class ConsultingExceptionHandler {
         return createProblem(HttpStatusCode.valueOf(422), "Unprocessable Content", ex.getMessage(), "BUSINESS_RULE_VIOLATION", request, null);
     }
 
+    @ExceptionHandler(ReportNotSignedException.class)
+    public ProblemDetail handleReportNotSigned(ReportNotSignedException ex, HttpServletRequest request) {
+        return createProblem(HttpStatus.CONFLICT, "Conflict", ex.getMessage(), "REPORT_NOT_SIGNED", request, null);
+    }
+
+    @ExceptionHandler(ReportAccessDeniedException.class)
+    public ProblemDetail handleReportAccessDenied(ReportAccessDeniedException ex, HttpServletRequest request) {
+        return createProblem(HttpStatus.FORBIDDEN, "Forbidden", ex.getMessage(), "REPORT_ACCESS_DENIED", request, null);
+    }
+
     @ExceptionHandler(TenantAccessDeniedException.class)
     public ProblemDetail handleTenantAccessDenied(TenantAccessDeniedException ex, HttpServletRequest request) {
         return createProblem(HttpStatus.FORBIDDEN, "Forbidden", ex.getMessage(), "ORG_ACCESS_DENIED", request, null);

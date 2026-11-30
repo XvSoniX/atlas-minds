@@ -26,6 +26,17 @@ spring:
   jackson:
     deserialization:
       fail-on-unknown-properties: true
+  mail:
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
 
 eureka:
   instance:
@@ -33,7 +44,7 @@ eureka:
     instance-id: ${spring.application.name}:${server.port}
   client:
     service-url:
-      defaultZone: ${EUREKA_SERVER_URL:http://root:toor123@localhost:8761/eureka/}
+      defaultZone: ${EUREKA_SERVER_URL:http://root:change-me@localhost:8761/eureka/}
     register-with-eureka: true
     fetch-registry: true
 
@@ -60,13 +71,15 @@ logging:
 atlasminds:
   auth:
     jwt:
-      private-key-path: ${JWT_PRIVATE_KEY_PATH:./gateway-service/keys/private.pem}
+      private-key-path: ${JWT_PRIVATE_KEY_PATH:./auth-service/keys/private.pem}
       issuer: ${JWT_ISSUER:http://localhost:8081}
       audience: ${JWT_AUDIENCE:atlasminds}
       access-token-ttl: ${JWT_ACCESS_TOKEN_TTL:15m}
       key-id: ${JWT_KEY_ID:atlasminds-auth-rs256-1}
     refresh-token:
       ttl: ${REFRESH_TOKEN_TTL:24h}
+    mail:
+      from: ${MAIL_FROM:noreply@localhost}
     password-reset:
       ttl: ${PASSWORD_RESET_TTL:30m}
       rate-limit: ${PASSWORD_RESET_RATE_LIMIT:5}

@@ -10,11 +10,21 @@ public record ExamineeResponse(
         UUID orgId,
         UUID pseudonymId,
         UUID parentAuthUserId,
+        UUID studentAuthUserId,
         String birthYearMonth,
         String gradeLevel,
         Instant createdAt
 ) {
     public static ExamineeResponse from(ExamineeProfile p) {
-        return new ExamineeResponse(p.getId(), p.getOrgId(), p.getPseudonymId(), p.getParentAuthUserId(), p.getBirthYearMonth(), p.getGradeLevel(), p.getCreatedAt());
+        return new ExamineeResponse(
+                p.getId(),
+                p.getOrgId(),
+                p.getPseudonymId(),
+                p.getParentAuthUserId(),
+                p.getStudentAuthUserId(),
+                p.getBirthYearMonth(),
+                p.getGradeLevel(),
+                p.getCreatedAt()
+        );
     }
 }

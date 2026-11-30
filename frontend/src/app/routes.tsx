@@ -1,7 +1,8 @@
 import { createBrowserRouter, createMemoryRouter, type RouteObject } from 'react-router'
 import { AdminDashboardPage } from '@/features/admin'
 import { AssessmentPage, SelectionLabPage } from '@/features/assessment'
-import { LoginPage, RegisterPage } from '@/features/auth'
+import { ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage } from '@/features/auth'
+import { ParentReportListPage, ParentReportPage } from '@/features/parent'
 import { ClinicianWorkspacePage } from '@/features/clinician'
 import { ProfilePage } from '@/features/profile'
 import { RootView } from './root-view'
@@ -19,6 +20,22 @@ export const appRoutes: RouteObject[] = [
   {
     path: '/register',
     element: <RegisterPage />,
+  },
+  {
+    path: '/forgot-password',
+    element: <ForgotPasswordPage />,
+  },
+  {
+    path: '/reset-password',
+    element: <ResetPasswordPage />,
+  },
+  {
+    path: '/parent/reports',
+    element: <ParentReportListPage />,
+  },
+  {
+    path: '/parent/reports/:reportId',
+    element: <ParentReportPage />,
   },
   {
     path: '/profile',

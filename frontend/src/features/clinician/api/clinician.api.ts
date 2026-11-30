@@ -10,9 +10,11 @@ import type {
   SessionQualityResponse,
   SignReportRequest,
   ClinicalReportResponse,
+  OrganizationMembership,
+  OrgExaminee,
 } from '../types/clinician.types'
 
-const CONSULTING_BASE = '/api/v1/consulting'
+const CONSULTING_BASE = '/v1/consulting'
 
 export const clinicianApi = {
   /**
@@ -97,10 +99,58 @@ export const clinicianApi = {
   /**
    * List pending reports for a clinic/organization.
    */
-  async getPendingReports(orgId: string): Promise<ClinicalReportResponse[]> {
-    return apiRequest<ClinicalReportResponse[]>(apiClient, {
+  async getMyMemberships(): Promise<OrganizationMembership[]> {
+    return apiRequest<OrganizationMembership[]>(apiClient, {
       method: 'GET',
-      url: `${CONSULTING_BASE}/orgs/${orgId}/reports/pending`,
+      url: `${CONSULTING_BASE}/me/memberships`,
+    })
+  },
+
+  async getClinicalAssessmentReport(sessionId: string): Promise<Record<string, unknown>> {
+    return apiRequest<Record<string, unknown>>(apiClient, {
+      method: 'GET',
+      url: `/v1/assessments/${encodeURIComponent(sessionId)}/clinical-report`,
+    })
+  },
+
+  async createReport(payload: {
+    orgId: string
+    examineeId: string
+    assessmentSessionId: string
+    deterministicPayloadJson: string
+  }): Promise<ClinicalReportResponse> {
+    const body = await apiRequest<ClinicalReportResponse & { assessmentSessionId: string }>(
+      apiClient,
+      {
+        method: 'POST',
+        url: `${CONSULTING_BASE}/reports`,
+        data: payload,
+      },
+    )
+    return {
+      ...body,
+      sessionId: body.assessmentSessionId ?? body.sessionId,
+    }
+  },
+
+  async getPendingReports(orgId: string): Promise<ClinicalReportResponse[]> {
+    const rows = await apiRequest<Array<ClinicalReportResponse & { assessmentSessionId?: string }>>(
+      apiClient,
+      {
+        method: 'GET',
+        url: `${CONSULTING_BASE}/orgs/${orgId}/reports/pending`,
+      },
+    )
+    return rows.map((row) => ({
+      ...row,
+      sessionId: row.assessmentSessionId ?? row.sessionId,
+    }))
+  },
+
+  async listExaminees(orgId: string): Promise<OrgExaminee[]> {
+    return apiRequest<OrgExaminee[]>(apiClient, {
+      method: 'GET',
+      url: `${CONSULTING_BASE}/orgs/${orgId}/examinees`,
     })
   },
 }

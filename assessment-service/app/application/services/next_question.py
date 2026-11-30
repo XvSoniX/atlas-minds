@@ -232,6 +232,10 @@ class NextQuestionService:
                 text=str(opt.get("text", "")),
             ))
 
+        diagram = getattr(selected_version_model, "diagram", None)
+        if isinstance(diagram, str) and not diagram.strip():
+            diagram = None
+
         public_question = PublicQuestionDTO(
             question_id=selected_id,
             question_version_id=selected_version_model.id,
@@ -240,6 +244,7 @@ class NextQuestionService:
             options=safe_options,
             estimated_time=selected_version_model.estimated_time,
             sequence_number=len(answered_q_ids) + 1,
+            diagram=diagram,
         )
 
         return NextQuestionResultDTO(

@@ -85,6 +85,17 @@ async def seed_data():
             bank_data = json.load(f)
 
         questions_list = bank_data.get("questions", [])
+        resolutions_file = os.path.join(BASE_DIR, "data", "review_resolutions.json")
+        if os.path.exists(resolutions_file):
+            with open(resolutions_file, "r", encoding="utf-8") as resolution_handle:
+                resolutions = json.load(resolution_handle).get("resolutions", [])
+            by_code = {item["code"]: item for item in questions_list}
+            for resolution in resolutions:
+                if resolution.get("action") != "NEEDS_REVISION":
+                    continue
+                target = by_code.get(resolution.get("code"))
+                if target:
+                    target["review_action"] = "NEEDS_REVISION"
         print(f"Found {len(questions_list)} questions in {questions_file}.")
 
         created_questions = 0
@@ -113,7 +124,7 @@ async def seed_data():
                 v_model = QuestionVersionModel(
                     question_id=q_model.id,
                     version=version_num,
-                    status=item.get("status", "PUBLISHED"),
+                    status="DRAFT" if item.get("review_action") == "NEEDS_REVISION" else item.get("status", "PUBLISHED"),
                     content=item["content"],
                     question_type=item.get("question_type", "MULTIPLE_CHOICE"),
                     options=item["options"],
@@ -126,11 +137,20 @@ async def seed_data():
                     estimated_time=item.get("estimated_time", 60),
                     dimensions=item["dimensions"],
                     calibration_status=item.get("calibration_status", "UNCALIBRATED"),
-                    exposure_limit=item.get("exposure_limit", 100)
+                    exposure_limit=item.get("exposure_limit", 100),
+                    diagram=item.get("diagram"),
                 )
+                if item.get("review_action") == "NEEDS_REVISION":
+                    q_model.is_active = False
                 await question_repo.create_version(v_model)
                 await session.flush()
                 created_versions += 1
+            else:
+                if item.get("diagram") and not getattr(v_model, "diagram", None):
+                    v_model.diagram = item["diagram"]
+                if item.get("review_action") == "NEEDS_REVISION":
+                    v_model.status = "DRAFT"
+                    q_model.is_active = False
 
             # Associate question with profile
             assoc = await profile_repo.associate_question(profile.id, q_model.id, is_active=True)

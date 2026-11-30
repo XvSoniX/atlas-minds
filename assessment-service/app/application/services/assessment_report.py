@@ -26,6 +26,7 @@ from app.application.exceptions import (
     SessionNotCompletedError,
     SnapshotNotFoundError,
 )
+from app.application.services.report_analysis import build_report_analysis
 
 
 class AssessmentReportService:
@@ -177,8 +178,8 @@ class AssessmentReportService:
                     dimension_name=item.dimension_name,
                     ability_score=item.ability_score,
                     uncertainty=item.uncertainty,
-                    title=f"توانمندی نسبی در {item.dimension_name}",
-                    description=f"عملکرد منسجم و پاسخگویی بهینه در الگوهای مربوط به {item.dimension_name}.",
+                    title=f"برآورد مثبت در {item.dimension_name}",
+                    description="شرح این بُعد بعد از محاسبهٔ بازهٔ خطا جایگزین می‌شود.",
                     evidence_level=ev_level,
                 ))
             else:
@@ -187,8 +188,8 @@ class AssessmentReportService:
                     dimension_name=item.dimension_name,
                     ability_score=item.ability_score,
                     uncertainty=item.uncertainty,
-                    title=f"فرصت رشد و تمرین در {item.dimension_name}",
-                    description=f"با تمرین و مواجهه با مسائل متنوع، این حوزه پتانسیل بالایی برای شکوفایی بیشتر دارد.",
+                    title=f"اولویت تمرین در {item.dimension_name}",
+                    description="شرح این بُعد بعد از محاسبهٔ بازهٔ خطا جایگزین می‌شود.",
                     evidence_level=ev_level,
                 ))
 
@@ -239,10 +240,7 @@ class AssessmentReportService:
             ),
         )
 
-        # 9. General Summary & Analytical Insights (Inspired by Clinical Report Spec)
-        top_dims = "، ".join([s.dimension_name for s in strengths[:2]])
-        growth_dims = "، ".join([g.dimension_name for g in growth_areas[:2]])
-
+        # 9. Score-backed narrative. The same numbers feed the family text and the technical audit.
         session_meta = session.context_metadata or {}
         rapid_count = int((session_meta.get("ability_state") or {}).get("metadata", {}).get("rapid_guess_count", 0))
 
@@ -264,33 +262,29 @@ class AssessmentReportService:
         if rapid_count > 0:
             anomaly_flags.append(f"تعداد {rapid_count} پاسخ شتاب‌زده (زیر ۱.۵ ثانیه) شناسایی و برای حفظ دقت در برآورد نهایی خنثی شد.")
 
-        summary_text = (
-            f"در این نشست ارزیابی انطباقی، مجموعاً {snapshot.answered_question_count} گویه در مدت "
-            f"{int(round(total_duration))} ثانیه بررسی شد. برآورد چندبُعدی نشان می‌دهد داوطلب در حوزه‌های "
-            f"{top_dims} از انسجام تحلیلی و دقت استدلالی بالاتری برخوردار است. در مقابل، حوزه‌های "
-            f"{growth_dims} بیشترین ظرفیت را برای رشد و تقویت هدفمند از طریق تمرین‌های ساختاریافته دارند. "
-            f"تفسیر نتایج بر پایه عملکرد مشاهده‌شده در همین نشست و با در نظر گرفتن بازه اطمینان آماری ارائه شده است."
+        analysis = build_report_analysis(
+            overview_list,
+            answered=snapshot.answered_question_count,
+            duration_seconds=total_duration,
+            average_uncertainty=avg_unc,
+            quality_status=quality_status,
+            rapid_count=rapid_count,
         )
-
-        observed_highlights: List[str] = [
-            f"بالاترین انسجام عملکردی در بُعد «{sorted_by_score[0].dimension_name}» با برآورد تتا {sorted_by_score[0].ability_score} (صدک {sorted_by_score[0].percentile_rank}٪) ثبت شد."
-            if sorted_by_score else "داده کافی برای استخراج اوج عملکرد ثبت نشد.",
-            f"بیشترین فضای رشد در بُعد «{sorted_by_score[-1].dimension_name}» با پوشش {sorted_by_score[-1].evidence_count} گویه مشاهده شد."
-            if sorted_by_score else "داده کافی برای تحلیل شکاف رشد ثبت نشد.",
-            f"میانگین عدم قطعیت اندازه‌گیری برابر با {avg_unc} و وضعیت کلی کفایت نشست «{quality_status}» ارزیابی شده است.",
-        ]
-
-        next_experiments: List[str] = [
-            f"طراحی ۲ تا ۳ تمرین چالشی گام‌به‌گام در حوزه «{top_dims}» برای تعمیق مهارت‌های تحلیلی.",
-            f"شروع تمرین‌های ملایم و بدون فشار زمانی در حوزه «{growth_dims}» جهت افزایش اعتمادبه‌نفس شناختی.",
-            "گفتگو با داوطلب دربارهٔ راهبرد ذهنی او هنگام حل مسائل دشوار و بررسی علاقهٔ واقعی وی پیش از انتخاب مسیر آموزشی.",
-        ]
-
-        static_recommendations: List[str] = [
-            f"تقویت مستمر نقاط قوت در {top_dims} از طریق مسائل مسئله‌محور و بازی‌های فکری منطقی.",
-            f"تمرکز تدریجی بر فرصت‌های رشد در {growth_dims} با تأکید بر ذهنیت رشد (Growth Mindset) و پرهیز از مقایسه با هم‌سالان.",
-            "بازبینی این کارنامه در جلسه مشاوره تخصصی به همراه روان‌شناس یا مشاور آموزشی پیش از هر تصمیم تحصیلی.",
-        ]
+        narratives_by_code = {item.dimension_code: item for item in analysis.narratives}
+        for item in strengths:
+            title, description = analysis.strength_text.get(item.dimension_code, (item.title, item.description))
+            narrative = narratives_by_code.get(item.dimension_code)
+            item.title = title
+            item.description = description if item.dimension_code in analysis.strength_text else (
+                narrative.family_reading if narrative else description
+            )
+        for item in growth_areas:
+            title, description = analysis.growth_text.get(item.dimension_code, (item.title, item.description))
+            narrative = narratives_by_code.get(item.dimension_code)
+            item.title = title
+            item.description = description if item.dimension_code in analysis.growth_text else (
+                narrative.family_reading if narrative else description
+            )
 
         # 10. Assemble AssessmentReportDTO
         report_id = str(uuid.uuid4())
@@ -303,7 +297,7 @@ class AssessmentReportService:
             total_answered_questions=snapshot.answered_question_count,
             total_duration_seconds=round(total_duration, 1),
             algorithm_version=session.algorithm_version,
-            report_version="2.0.0-analytical",
+            report_version="2.1.0-analytical",
             report_mode="RULE_BASED_ANALYTICAL",
             clinician_review_status="PENDING_REVIEW",
             quality_status=quality_status,
@@ -312,10 +306,12 @@ class AssessmentReportService:
             strengths=strengths,
             growth_areas=growth_areas,
             confidence_audit=conf_audit,
-            general_summary=summary_text,
-            observed_highlights=observed_highlights,
-            next_experiments=next_experiments,
-            recommendations=static_recommendations,
+            dimension_narratives=analysis.narratives,
+            technical_audit=analysis.technical_audit,
+            general_summary=analysis.general_summary,
+            observed_highlights=analysis.observed_highlights,
+            next_experiments=analysis.next_experiments,
+            recommendations=analysis.recommendations,
             anomaly_flags=anomaly_flags,
             generated_at=now_utc,
         )

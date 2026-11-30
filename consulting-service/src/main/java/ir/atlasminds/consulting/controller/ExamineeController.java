@@ -6,8 +6,10 @@ import ir.atlasminds.consulting.dto.CreateExamineeRequest;
 import ir.atlasminds.consulting.dto.ExamineeResponse;
 import ir.atlasminds.consulting.dto.FamilyContextRequest;
 import ir.atlasminds.consulting.dto.FamilyContextResponse;
+import ir.atlasminds.consulting.dto.OrganizationMemberResponse;
 import ir.atlasminds.consulting.dto.SessionQualityRequest;
 import ir.atlasminds.consulting.dto.SessionQualityResponse;
+import ir.atlasminds.consulting.dto.StudentExamineeResponse;
 import ir.atlasminds.consulting.service.ExamineeService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -30,10 +33,25 @@ public class ExamineeController {
 
     private final ExamineeService examineeService;
 
+    @GetMapping("/me/memberships")
+    public List<OrganizationMemberResponse> myMemberships() {
+        return examineeService.listMyMemberships();
+    }
+
+    @GetMapping("/me/examinee")
+    public StudentExamineeResponse myExaminee() {
+        return examineeService.getMyExaminee();
+    }
+
     @PostMapping("/orgs/{orgId}/examinees")
     @ResponseStatus(HttpStatus.CREATED)
     public ExamineeResponse createExaminee(@PathVariable UUID orgId, @Valid @RequestBody CreateExamineeRequest request) {
         return examineeService.createExaminee(orgId, request);
+    }
+
+    @GetMapping("/orgs/{orgId}/examinees")
+    public List<ExamineeResponse> listExaminees(@PathVariable UUID orgId) {
+        return examineeService.listExaminees(orgId);
     }
 
     @GetMapping("/examinees/{id}")

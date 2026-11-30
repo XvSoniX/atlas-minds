@@ -11,3 +11,5 @@ ENV GATEWAY_PORT=8080 \
 
 COPY nginx.conf /etc/nginx/nginx.conf
 COPY conf.d/default.conf /etc/nginx/templates/default.conf.template
+COPY docker-entrypoint.d/40-tls.sh /docker-entrypoint.d/40-tls.sh
+RUN chmod +x /docker-entrypoint.d/40-tls.sh

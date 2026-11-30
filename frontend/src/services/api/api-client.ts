@@ -54,6 +54,9 @@ export function createApiClient(options: CreateApiClientOptions = {}): AxiosInst
   // Request Interceptor
   instance.interceptors.request.use(
     async (config: InternalAxiosRequestConfig) => {
+      if (typeof config.url === 'string' && config.url.startsWith('/api/')) {
+        config.baseURL = ''
+      }
       const currentTokenProvider = tokenProvider ?? globalTokenProvider
       if (currentTokenProvider) {
         try {

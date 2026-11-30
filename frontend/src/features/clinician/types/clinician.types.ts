@@ -43,11 +43,20 @@ export interface ItemReviewResponse {
 export interface QueueItemResponse {
   targetId: string
   targetVersion: string
-  kind: ReviewKind
   priority: 'CRITICAL' | 'DISAGREEMENT' | 'UNREVIEWED' | 'REVIEWED' | string
-  reviewCount: number
-  hasCriticalIssue: boolean
-  contentPreview?: string
+  cvi?: number | null
+  totalReviews: number
+  validReviews: number
+  criticalCount: number
+}
+
+export interface OrgExaminee {
+  id: string
+  orgId: string
+  pseudonymId: string
+  studentAuthUserId?: string | null
+  birthYearMonth: string
+  gradeLevel: string
 }
 
 export interface FamilyContextRequest {
@@ -90,15 +99,32 @@ export interface SignReportRequest {
   clinicianNotes?: string
 }
 
+export interface OrganizationMembership {
+  id: string
+  orgId: string
+  authUserId: string
+  role: string
+  active: boolean
+  joinedAt: string
+}
+
 export interface ClinicalReportResponse {
   id: string
   orgId: string
   examineeId: string
   sessionId: string
-  status: 'PENDING_REVIEW' | 'SIGNED_BY_CLINICIAN' | 'RELEASED' | string
+  assessmentSessionId?: string
+  status:
+    | 'DRAFT_REVIEW_REQUIRED'
+    | 'CLINICIAN_REVIEW'
+    | 'PENDING_REVIEW'
+    | 'SIGNED_BY_CLINICIAN'
+    | 'RELEASED'
+    | string
   clinicianUserId?: string
   clinicianNotes?: string
   signedAt?: string
   createdAt: string
   updatedAt: string
+  deterministicPayloadJson?: string
 }

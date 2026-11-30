@@ -13,7 +13,10 @@ import ir.atlasminds.consulting.dto.FamilyContextRequest;
 import ir.atlasminds.consulting.dto.FamilyContextResponse;
 import ir.atlasminds.consulting.dto.SessionQualityRequest;
 import ir.atlasminds.consulting.dto.SessionQualityResponse;
+import ir.atlasminds.consulting.dto.StudentExamineeResponse;
 import ir.atlasminds.consulting.exception.DuplicateResourceException;
+import ir.atlasminds.consulting.exception.ResourceNotFoundException;
+import ir.atlasminds.consulting.exception.BusinessRuleException;
 import ir.atlasminds.consulting.repository.ExamineeProfileRepository;
 import ir.atlasminds.consulting.repository.FamilyContextRepository;
 import ir.atlasminds.consulting.repository.OrganizationMemberRepository;
@@ -74,7 +77,7 @@ class ExamineeServiceTest {
 
         ExamineeResponse response = examineeService.createExaminee(
                 orgId,
-                new CreateExamineeRequest(parentId, "2015-05", "4th")
+                new CreateExamineeRequest(parentId, "2015-05", "4th", null)
         );
 
         assertThat(response.pseudonymId()).isNotNull();
@@ -128,6 +131,74 @@ class ExamineeServiceTest {
 
         assertThat(response.assessmentSessionId()).isEqualTo(sessionId);
         assertThat(response.answersJson()).contains("UNKNOWN");
+    }
+
+    @Test
+    void createExamineeStoresStudentAuthUserId() {
+        UUID orgId = UUID.randomUUID();
+        UUID parentId = UUID.randomUUID();
+        UUID studentId = UUID.randomUUID();
+
+        when(examineeRepository.existsByStudentAuthUserId(studentId)).thenReturn(false);
+        when(examineeRepository.saveAndFlush(any(ExamineeProfile.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ExamineeResponse response = examineeService.createExaminee(
+                orgId,
+                new CreateExamineeRequest(parentId, "2015-05", "4th", studentId)
+        );
+
+        assertThat(response.studentAuthUserId()).isEqualTo(studentId);
+    }
+
+    @Test
+    void createExamineeRejectsDuplicateStudent() {
+        UUID studentId = UUID.randomUUID();
+        when(examineeRepository.existsByStudentAuthUserId(studentId)).thenReturn(true);
+
+        assertThatThrownBy(() -> examineeService.createExaminee(
+                UUID.randomUUID(),
+                new CreateExamineeRequest(UUID.randomUUID(), "2015-05", "4th", studentId)
+        )).isInstanceOf(DuplicateResourceException.class);
+    }
+
+    @Test
+    void getMyExamineeReportsActiveConsent() {
+        UUID studentId = UUID.randomUUID();
+        ExamineeProfile profile = new ExamineeProfile(UUID.randomUUID(), UUID.randomUUID(), "2015-05", "4th");
+        profile.setId(UUID.randomUUID());
+        profile.setStudentAuthUserId(studentId);
+
+        when(tenantAccessGuard.getCurrentUserId()).thenReturn(studentId);
+        when(examineeRepository.findByStudentAuthUserId(studentId)).thenReturn(Optional.of(profile));
+        when(consentRepository.existsByExamineeIdAndAcceptedTrueAndRevokedAtIsNull(profile.getId())).thenReturn(true);
+
+        StudentExamineeResponse response = examineeService.getMyExaminee();
+
+        assertThat(response.activeConsent()).isTrue();
+        assertThat(response.pseudonymId()).isEqualTo(profile.getPseudonymId());
+    }
+
+    @Test
+    void getMyExamineeMissingLinkIsNotFound() {
+        UUID studentId = UUID.randomUUID();
+        when(tenantAccessGuard.getCurrentUserId()).thenReturn(studentId);
+        when(examineeRepository.findByStudentAuthUserId(studentId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> examineeService.getMyExaminee())
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void saveFamilyContextRejectsNameSchoolAndDiagnosis() {
+        UUID examineeId = UUID.randomUUID();
+        ExamineeProfile profile = new ExamineeProfile(UUID.randomUUID(), UUID.randomUUID(), "2015-05", "4th");
+        profile.setId(examineeId);
+        when(examineeRepository.findById(examineeId)).thenReturn(Optional.of(profile));
+
+        assertThatThrownBy(() -> examineeService.saveFamilyContext(
+                UUID.randomUUID(),
+                new FamilyContextRequest(examineeId, "v1", 1, "{\"school\":\"نام مدرسه\",\"diagnosis\":\"x\"}")
+        )).isInstanceOf(BusinessRuleException.class);
     }
 
     @Test

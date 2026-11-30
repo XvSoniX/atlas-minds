@@ -6,9 +6,12 @@ import ir.atlasminds.consulting.domain.enums.ReportStatus;
 import ir.atlasminds.consulting.dto.ClinicalReportResponse;
 import ir.atlasminds.consulting.dto.CreateReportRequest;
 import ir.atlasminds.consulting.dto.ParentReportResponse;
+import ir.atlasminds.consulting.dto.ParentReportSummaryResponse;
 import ir.atlasminds.consulting.dto.SignReportRequest;
 import ir.atlasminds.consulting.exception.BusinessRuleException;
 import ir.atlasminds.consulting.exception.DuplicateResourceException;
+import ir.atlasminds.consulting.exception.ReportAccessDeniedException;
+import ir.atlasminds.consulting.exception.ReportNotSignedException;
 import ir.atlasminds.consulting.exception.ResourceNotFoundException;
 import ir.atlasminds.consulting.exception.TenantAccessDeniedException;
 import ir.atlasminds.consulting.repository.ClinicalReportRepository;
@@ -42,14 +45,22 @@ public class ClinicalReportService {
             throw new DuplicateResourceException("Report already exists for assessment session " + request.assessmentSessionId());
         }
 
-        ReportStatus initialStatus = request.status() != null ? request.status() : ReportStatus.DRAFT_REVIEW_REQUIRED;
+        ExamineeProfile examinee = examineeRepository.findById(request.examineeId())
+                .orElseThrow(() -> new ResourceNotFoundException("Examinee profile not found with id " + request.examineeId()));
+        if (!examinee.getOrgId().equals(request.orgId())) {
+            throw new BusinessRuleException("Examinee does not belong to this organization");
+        }
+        String payload = ReportPayloadGuard.prepareReportPayload(
+                request.deterministicPayloadJson(),
+                examinee.getPseudonymId()
+        );
 
         ClinicalReport report = new ClinicalReport(
                 request.orgId(),
                 request.examineeId(),
                 request.assessmentSessionId(),
-                request.deterministicPayloadJson(),
-                initialStatus
+                payload,
+                ReportStatus.DRAFT_REVIEW_REQUIRED
         );
         ClinicalReport saved = reportRepository.saveAndFlush(report);
         return ClinicalReportResponse.from(saved);
@@ -89,6 +100,20 @@ public class ClinicalReportService {
     }
 
     @Transactional(readOnly = true)
+    public List<ParentReportSummaryResponse> listReportsForParent() {
+        UUID currentUserId = tenantAccessGuard.getCurrentUserId();
+        List<UUID> examineeIds = examineeRepository.findByParentAuthUserId(currentUserId).stream()
+                .map(ExamineeProfile::getId)
+                .toList();
+        if (examineeIds.isEmpty()) {
+            return List.of();
+        }
+        return reportRepository.findByExamineeIdIn(examineeIds).stream()
+                .map(ParentReportSummaryResponse::from)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
     public ParentReportResponse getReportForParent(UUID reportId) {
         UUID currentUserId = tenantAccessGuard.getCurrentUserId();
 
@@ -103,14 +128,12 @@ public class ClinicalReportService {
             throw new TenantAccessDeniedException("User is not the registered parent for this examinee report");
         }
 
-        // Hard gate: active consent
         if (!consentRepository.existsByExamineeIdAndAcceptedTrueAndRevokedAtIsNull(examinee.getId())) {
-            throw new BusinessRuleException("Parental consent has been revoked or is not active");
+            throw new ReportAccessDeniedException("Parental consent has been revoked or is not active");
         }
 
-        // Hard gate: HITL signature gate
         if (report.getStatus() != ReportStatus.SIGNED_BY_CLINICIAN) {
-            throw new BusinessRuleException("Report is not yet signed and finalized by clinician");
+            throw new ReportNotSignedException("Report is not yet signed and finalized by clinician");
         }
 
         return ParentReportResponse.from(report);
@@ -123,14 +146,13 @@ public class ClinicalReportService {
                 .map(m -> m.getOrgId())
                 .toList();
 
-        List<ClinicalReport> reports;
         if (memberOrgIds.isEmpty()) {
-            reports = reportRepository.findAll();
-        } else {
-            reports = reportRepository.findAll().stream()
-                    .filter(r -> memberOrgIds.contains(r.getOrgId()))
-                    .toList();
+            return "csv".equalsIgnoreCase(format)
+                    ? "id,orgId,examineeId,assessmentSessionId,status,signedAt\n"
+                    : "[]";
         }
+
+        List<ClinicalReport> reports = reportRepository.findByOrgIdIn(memberOrgIds);
 
         if ("csv".equalsIgnoreCase(format)) {
             StringBuilder sb = new StringBuilder();

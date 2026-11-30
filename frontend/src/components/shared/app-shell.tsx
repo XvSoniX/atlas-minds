@@ -4,8 +4,6 @@ import {
   LayoutDashboard,
   BrainCircuit,
   TestTube,
-  BookOpen,
-  Users,
   FileBarChart,
   Settings,
   Bell,
@@ -40,25 +38,44 @@ interface NavItem {
 }
 
 const mainNavItems: NavItem[] = [
-  { label: 'میز کار و داشبورد', href: '/', icon: LayoutDashboard, exact: true },
-  { label: 'پرونده و پروفایل دانش‌آموز', href: '/profile', icon: UserCheck },
-  { label: 'پنل مدیریت ارشد', href: '/admin', icon: Shield, adminOnly: true },
+  { label: 'میز کار', href: '/', icon: LayoutDashboard, exact: true },
   {
-    label: 'میزکار مشاور و روان‌سنجی',
+    label: 'پروفایل دانش‌آموز',
+    href: '/profile',
+    icon: UserCheck,
+    requiredRoles: ['STUDENT'],
+  },
+  {
+    label: 'آزمون انطباقی',
+    href: '/assessment',
+    icon: BrainCircuit,
+    requiredRoles: ['STUDENT'],
+  },
+  {
+    label: 'میزکار مشاور',
     href: '/clinician',
     icon: ClipboardCheck,
-    requiredRoles: ['CLINICIAN', 'CLINIC_ADMIN', 'PSYCHOMETRICIAN', 'ROLE_ADMIN'],
+    requiredRoles: ['CLINICIAN', 'CLINIC_ADMIN', 'PSYCHOMETRICIAN', 'SCHOOL_COUNSELOR', 'ANALYST'],
   },
-  { label: 'آزمون انطباقی شناختی', href: '/assessment', icon: BrainCircuit },
+  {
+    label: 'کارنامهٔ والد',
+    href: '/parent/reports',
+    icon: FileBarChart,
+    requiredRoles: ['PARENT'],
+  },
+  {
+    label: 'پنل ادمین',
+    href: '/admin',
+    icon: Shield,
+    requiredRoles: ['ROLE_ADMIN'],
+  },
   {
     label: 'آزمایشگاه انتخاب سؤال',
     href: '/assessment/selection-lab',
     icon: TestTube,
     badge: 'MFI',
+    requiredRoles: ['ROLE_ADMIN', 'CLINICIAN', 'CLINIC_ADMIN', 'PSYCHOMETRICIAN'],
   },
-  { label: 'مسیرهای مهارتی IT', href: '/#skills', icon: BookOpen },
-  { label: 'دانش‌آموزان و رده‌ها', href: '/#students', icon: Users },
-  { label: 'کارنامه‌ها و گزارش‌ها', href: '/#reports', icon: FileBarChart },
 ]
 
 export function AppShell({
@@ -68,7 +85,7 @@ export function AppShell({
   showSearch = true,
 }: AppShellProps) {
   const location = useLocation()
-  const { user, isAuthenticated, logout } = useAuth()
+  const { user, isAuthenticated, logout, hasAnyRole } = useAuth()
 
   return (
     <div className="flex min-h-screen bg-surface-canvas text-foreground">
@@ -94,16 +111,7 @@ export function AppShell({
           {/* Navigation Links */}
           <nav className="flex flex-col gap-1">
             {mainNavItems
-              .filter((item) => {
-                if (item.adminOnly && !user?.roles?.includes('ROLE_ADMIN')) return false
-                if (
-                  item.requiredRoles &&
-                  !item.requiredRoles.some((role) => user?.roles?.includes(role))
-                ) {
-                  return false
-                }
-                return true
-              })
+              .filter((item) => !item.requiredRoles || hasAnyRole(item.requiredRoles))
               .map((item) => {
                 const isActive = item.exact
                   ? location.pathname === item.href
@@ -161,14 +169,16 @@ export function AppShell({
             <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
               سنجش ۵ بعدی هوش محاسباتی با دقت روان‌سنجی بالا
             </p>
-            <Button
-              asChild
-              size="sm"
-              variant="default"
-              className="mt-3 w-full rounded-xl text-xs shadow-none"
-            >
-              <Link to="/assessment">آغاز آزمون انطباقی</Link>
-            </Button>
+            {hasAnyRole(['STUDENT']) && (
+              <Button
+                asChild
+                size="sm"
+                variant="default"
+                className="mt-3 w-full rounded-xl text-xs shadow-none"
+              >
+                <Link to="/assessment">آغاز آزمون انطباقی</Link>
+              </Button>
+            )}
           </div>
 
           <div className="flex items-center justify-between border-t border-border-subtle pt-3 text-xs text-muted-foreground">

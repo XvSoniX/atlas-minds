@@ -1,6 +1,6 @@
 spring:
   datasource:
-    url: jdbc:h2:mem:user_test_db;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE
+    url: jdbc:h2:mem:user_test_db;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE
     driver-class-name: org.h2.Driver
     username: sa
     password:
@@ -13,8 +13,19 @@ spring:
   liquibase:
     change-log: classpath:db/changelog/db.changelog-master.yaml
     default-schema: public
+    liquibase-schema: public
+    database-change-log-table: databasechangelog
+    database-change-log-lock-table: databasechangeloglock
     enabled: true
 
 eureka:
   client:
     enabled: false
+    register-with-eureka: false
+    fetch-registry: false
+
+atlasminds:
+  jwt:
+    public-key-path: classpath:keys/public.pem
+    issuer: http://localhost:8081
+    audience: atlasminds

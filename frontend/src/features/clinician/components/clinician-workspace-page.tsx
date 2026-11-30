@@ -1,29 +1,43 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { Gavel, ClipboardList, FileSignature, TestTube, Sparkles, ShieldAlert } from 'lucide-react'
 import { AppShell } from '@/components/shared'
 import { Button } from '@/components/ui/button'
 import { Card, CardTitle, CardDescription } from '@/components/ui/card'
 import { ProtectedRoute, RoleGuard } from '@/features/auth'
+import { ApiError } from '@/services/api'
+import { clinicianApi } from '../api/clinician.api'
+import type { QueueItemResponse } from '../types/clinician.types'
 import { ItemJudgeCard } from './item-judge-card'
 import { FamilyContextForm } from './family-context-form'
-import { ReportSigningPanel } from './report-signing-panel'
+import { ReportImportPanel } from './report-import-panel'
 
 type ClinicianTab = 'judging' | 'family-context' | 'reports'
 
 export function ClinicianWorkspacePage() {
   const [activeTab, setActiveTab] = useState<ClinicianTab>('judging')
+  const [queue, setQueue] = useState<QueueItemResponse[]>([])
+  const [queueError, setQueueError] = useState<string | null>(null)
+  const [selectedTarget, setSelectedTarget] = useState<QueueItemResponse | null>(null)
+  const [sessionId, setSessionId] = useState('')
+  const [examineeId, setExamineeId] = useState('')
 
-  // Sample report for signing review demonstration
-  const [sampleReport, setSampleReport] = useState({
-    id: 'rep-8841-a1b2-c3d4',
-    orgId: 'org-01',
-    examineeId: 'exm-9921-8841',
-    sessionId: 'ses-4412-9921',
-    status: 'PENDING_REVIEW',
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  })
+  useEffect(() => {
+    let cancelled = false
+    clinicianApi
+      .getReviewQueue()
+      .then((rows) => {
+        if (!cancelled) setQueue(rows)
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setQueueError(err instanceof ApiError ? err.message : 'صف داوری خوانده نشد.')
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   return (
     <ProtectedRoute redirectTo="/login">
@@ -133,18 +147,49 @@ export function ClinicianWorkspacePage() {
             {/* Tab Views */}
             {activeTab === 'judging' && (
               <div className="space-y-4">
-                <ItemJudgeCard targetId="IT-ALG-042" targetVersion="1.0" />
+                {queueError && <p className="text-xs text-destructive">{queueError}</p>}
+                {queue.length === 0 && !queueError && (
+                  <p className="text-xs text-muted-foreground">صف داوری خالی است.</p>
+                )}
+                <div className="space-y-2">
+                  {queue.map((item) => (
+                    <button
+                      key={`${item.targetId}-${item.targetVersion}`}
+                      type="button"
+                      onClick={() => setSelectedTarget(item)}
+                      className="flex w-full items-center justify-between rounded-xl border border-border-subtle bg-card px-3 py-2 text-start text-xs"
+                    >
+                      <span className="font-mono">{item.targetId}</span>
+                      <span>
+                        {item.priority} · {item.totalReviews}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                {selectedTarget && (
+                  <ItemJudgeCard
+                    targetId={selectedTarget.targetId}
+                    targetVersion={selectedTarget.targetVersion}
+                  />
+                )}
               </div>
             )}
 
-            {activeTab === 'family-context' && (
-              <FamilyContextForm sessionId="ses-4412-9921" examineeId="exm-9921-8841" />
-            )}
+            {activeTab === 'family-context' &&
+              (sessionId && examineeId ? (
+                <FamilyContextForm sessionId={sessionId} examineeId={examineeId} />
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  نشست و مراجع را از تب امضا انتخاب کنید. شناسهٔ ثابت در این فرم استفاده نمی‌شود.
+                </p>
+              ))}
 
             {activeTab === 'reports' && (
-              <ReportSigningPanel
-                report={sampleReport}
-                onSigned={(updated) => setSampleReport(updated)}
+              <ReportImportPanel
+                onSessionSelected={(nextSessionId, nextExamineeId) => {
+                  setSessionId(nextSessionId)
+                  setExamineeId(nextExamineeId)
+                }}
               />
             )}
           </div>

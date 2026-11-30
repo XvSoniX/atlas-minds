@@ -5,11 +5,12 @@ import { AppShell } from '@/components/shared'
 import { Button } from '@/components/ui/button'
 import { Card, CardDescription, CardTitle } from '@/components/ui/card'
 import { ProtectedRoute, RoleGuard } from '@/features/auth'
+import { QuestionBankPanel } from './question-bank-panel'
 import { RoleManagementView } from './role-management-view'
 import { UserRoleAssignment } from './user-role-assignment'
 import { AuditLogViewer } from './audit-log-viewer'
 
-type TabKey = 'roles' | 'assignments' | 'audit'
+type TabKey = 'roles' | 'assignments' | 'audit' | 'questions'
 
 export function AdminDashboardPage() {
   const [activeTab, setActiveTab] = useState<TabKey>('roles')
@@ -106,12 +107,23 @@ export function AdminDashboardPage() {
                 <FileText className="size-3.5" />
                 <span>لاگ‌های حسابرسی و امنیت</span>
               </Button>
+
+              <Button
+                variant={activeTab === 'questions' ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => setActiveTab('questions')}
+                className="rounded-xl text-xs gap-1.5"
+              >
+                <FileText className="size-3.5" />
+                <span>بانک سؤال</span>
+              </Button>
             </div>
 
             {/* Tab Views */}
             {activeTab === 'roles' && <RoleManagementView />}
             {activeTab === 'assignments' && <UserRoleAssignment />}
             {activeTab === 'audit' && <AuditLogViewer />}
+            {activeTab === 'questions' && <QuestionBankPanel />}
           </div>
         </AppShell>
       </RoleGuard>

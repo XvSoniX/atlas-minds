@@ -4,6 +4,7 @@ import ir.atlasminds.consulting.domain.entity.ClinicalReport;
 import ir.atlasminds.consulting.domain.enums.ReportStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -15,4 +16,8 @@ public interface ClinicalReportRepository extends JpaRepository<ClinicalReport, 
     List<ClinicalReport> findByOrgIdAndStatusIn(UUID orgId, List<ReportStatus> statuses);
 
     List<ClinicalReport> findByOrgId(UUID orgId);
+
+    List<ClinicalReport> findByOrgIdIn(Collection<UUID> orgIds);
+
+    List<ClinicalReport> findByExamineeIdIn(Collection<UUID> examineeIds);
 }
