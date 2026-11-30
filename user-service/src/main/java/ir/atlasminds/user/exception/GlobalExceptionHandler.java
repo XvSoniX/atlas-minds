@@ -5,6 +5,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -52,6 +53,11 @@ public class GlobalExceptionHandler {
 
     public ProblemDetail forbidden(HttpServletRequest request) {
         return createProblem(HttpStatus.FORBIDDEN, "Forbidden", "Access denied", "FORBIDDEN", request, null);
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ProblemDetail handleAccessDenied(AccessDeniedException ex, HttpServletRequest request) {
+        return forbidden(request);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
