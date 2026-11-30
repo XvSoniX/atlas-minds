@@ -80,6 +80,7 @@ export function AssessmentOnboarding({ isSubmitting, onStart }: AssessmentOnboar
     }
   }, [isAuthenticated])
 
+  const examineeLoading = examineeGate.status === 'loading'
   const serverConsentReady = examineeGate.status === 'ready' && examineeGate.activeConsent
   const startBlocked = !isAuthenticated || !serverConsentReady || !parentalConsent
 
@@ -250,7 +251,7 @@ export function AssessmentOnboarding({ isSubmitting, onStart }: AssessmentOnboar
 
           <Button
             type="submit"
-            disabled={isSubmitting || startBlocked || examineeGate.status === 'loading'}
+            disabled={isSubmitting || startBlocked || examineeLoading}
             className="rounded-xl shadow-sm shadow-brand/25"
           >
             {isSubmitting ? 'در حال آماده‌سازی نشست...' : 'ورود به محیط سنجش'}
