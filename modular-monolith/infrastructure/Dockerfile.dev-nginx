@@ -1,0 +1,3 @@
+FROM nginx:alpine
+COPY modular-monolith/infrastructure/dev-nginx-entrypoint.sh /opt/monolith/entrypoint.sh
+ENTRYPOINT ["/bin/sh", "/opt/monolith/entrypoint.sh"]

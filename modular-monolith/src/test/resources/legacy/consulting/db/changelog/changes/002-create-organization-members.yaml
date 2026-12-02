@@ -1,0 +1,53 @@
+databaseChangeLog:
+  - changeSet:
+      id: 002-create-organization-members
+      author: atlasminds
+      changes:
+        - createTable:
+            tableName: organization_members
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_organization_members
+                    nullable: false
+              - column:
+                  name: org_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_org_members_org
+                    references: organizations(id)
+              - column:
+                  name: auth_user_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: role
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: is_active
+                  type: boolean
+                  defaultValueBoolean: true
+                  constraints:
+                    nullable: false
+              - column:
+                  name: joined_at
+                  type: timestamp(6) with time zone
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            tableName: organization_members
+            columnNames: org_id, auth_user_id
+            constraintName: uk_org_members_org_user
+        - createIndex:
+            tableName: organization_members
+            indexName: idx_org_members_user
+            columns:
+              - column:
+                  name: auth_user_id

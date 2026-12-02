@@ -1,0 +1,15 @@
+databaseChangeLog:
+  - changeSet:
+      id: 008-add-examinee-student-auth-user
+      author: atlasminds
+      changes:
+        - addColumn:
+            tableName: examinee_profiles
+            columns:
+              - column:
+                  name: student_auth_user_id
+                  type: uuid
+        - addUniqueConstraint:
+            tableName: examinee_profiles
+            columnNames: student_auth_user_id
+            constraintName: uk_examinees_student_auth_user_id

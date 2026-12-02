@@ -1,4 +1,0 @@
-logging:
-  level:
-    root: INFO
-    ir.atlasminds.auth: ${AUTH_LOG_LEVEL:DEBUG}

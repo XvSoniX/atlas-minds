@@ -37,14 +37,14 @@ class Settings(BaseSettings):
     EVALUATION_BATCH_SIZE: int = 50  # batch size for evaluation processing
 
     # Security & JWT
-    JWT_PUBLIC_KEY_PATH: str = "../auth-service/keys/public.pem"
+    JWT_PUBLIC_KEY_PATH: str = "/run/secrets/public.pem"
     JWT_ISSUER: str = "http://localhost:8081"
     JWT_AUDIENCE: str = "atlasminds"
     JWT_ALGORITHM: str = "RS256"
     INTERNAL_SERVICE_TOKEN: str = "atlasminds-internal-sync-token"
 
     # Eureka Service Discovery
-    EUREKA_ENABLED: bool = True
+    EUREKA_ENABLED: bool = False
     EUREKA_SERVER_URL: str = "http://root:change-me@discovery-service:8761/eureka/"
     EUREKA_APP_NAME: str = "ASSESSMENT-SERVICE"
     EUREKA_INSTANCE_HOST: str = "assessment-service"

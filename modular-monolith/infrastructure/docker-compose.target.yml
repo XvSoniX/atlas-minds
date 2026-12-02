@@ -1,0 +1,137 @@
+name: zango-phase9-isolated
+x-logging: &bounded-logging
+  driver: json-file
+  options: {max-size: "10m", max-file: "3"}
+x-policy: &policy
+  restart: unless-stopped
+  logging: *bounded-logging
+services:
+  postgres:
+    <<: *policy
+    image: postgres:16
+    command: ["postgres", "-c", "cluster_name=zango_phase9_isolated"]
+    environment:
+      POSTGRES_USER: phase9_owner
+      POSTGRES_DB: phase9_control
+      POSTGRES_PASSWORD: ${PHASE9_POSTGRES_PASSWORD:?Use an isolated test password}
+      PHASE9_AUTH_PASSWORD: ${PHASE9_AUTH_PASSWORD:?Use an isolated test password}
+      PHASE9_USER_PASSWORD: ${PHASE9_USER_PASSWORD:?Use an isolated test password}
+      PHASE9_ADMIN_PASSWORD: ${PHASE9_ADMIN_PASSWORD:?Use an isolated test password}
+      PHASE9_CONSULTING_PASSWORD: ${PHASE9_CONSULTING_PASSWORD:?Use an isolated test password}
+      PHASE9_ASSESSMENT_PASSWORD: ${PHASE9_ASSESSMENT_PASSWORD:?Use a URL-safe isolated test password}
+    volumes:
+      - phase9_pg_data:/var/lib/postgresql/data
+      - ./target-postgres-init.sh:/docker-entrypoint-initdb.d/10-phase9.sh:ro
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U phase9_owner -d phase9_control"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  modular-monolith:
+    <<: *policy
+    image: zango-phase9-monolith:local
+    mem_limit: ${PHASE9_MONOLITH_MEMORY_LIMIT:?Set a justified test container memory limit}
+    build:
+      context: ../..
+      dockerfile: modular-monolith/Dockerfile
+    environment:
+      JAVA_TOOL_OPTIONS: "-XX:InitialRAMPercentage=10 -XX:MaxRAMPercentage=55 -XX:+UseG1GC"
+      AUTH_DB_HOST: postgres
+      AUTH_DB_USERNAME: phase9_auth
+      AUTH_DB_PASSWORD: ${PHASE9_AUTH_PASSWORD:?Use an isolated test password}
+      USER_DB_HOST: postgres
+      USER_DB_USERNAME: phase9_user
+      USER_DB_PASSWORD: ${PHASE9_USER_PASSWORD:?Use an isolated test password}
+      ADMIN_DB_HOST: postgres
+      ADMIN_DB_USERNAME: phase9_admin
+      ADMIN_DB_PASSWORD: ${PHASE9_ADMIN_PASSWORD:?Use an isolated test password}
+      CONSULTING_DB_HOST: postgres
+      CONSULTING_DB_USERNAME: phase9_consulting
+      CONSULTING_DB_PASSWORD: ${PHASE9_CONSULTING_PASSWORD:?Use an isolated test password}
+      JWT_PRIVATE_KEY_PATH: /run/secrets/phase9_private.pem
+      JWT_ISSUER: ${PHASE9_JWT_ISSUER:-http://localhost:8081}
+      JWT_AUDIENCE: ${PHASE9_JWT_AUDIENCE:-atlasminds}
+    volumes:
+      - type: bind
+        source: ${PHASE9_TEST_PRIVATE_KEY:?Use an isolated test key}
+        target: /run/secrets/phase9_private.pem
+        read_only: true
+        bind: {create_host_path: false}
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [application, data]
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8090; printf \"GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n\" >&3; read -r status <&3; [[ $$status == *\" 200 \"* ]]'"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 120s
+  schema-bootstrap:
+    profiles: [bootstrap]
+    image: zango-phase9-monolith:local
+    entrypoint: ["java", "-Dloader.main=ir.atlasminds.monolith.platform.bootstrap.IsolatedSchemaBootstrap", "-cp", "/app/app.jar", "org.springframework.boot.loader.launch.PropertiesLauncher"]
+    restart: "no"
+    logging: *bounded-logging
+    environment:
+      PHASE9_AUTH_PASSWORD: ${PHASE9_AUTH_PASSWORD:?Use an isolated test password}
+      PHASE9_USER_PASSWORD: ${PHASE9_USER_PASSWORD:?Use an isolated test password}
+      PHASE9_ADMIN_PASSWORD: ${PHASE9_ADMIN_PASSWORD:?Use an isolated test password}
+      PHASE9_CONSULTING_PASSWORD: ${PHASE9_CONSULTING_PASSWORD:?Use an isolated test password}
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [data]
+  assessment:
+    <<: *policy
+    build: ../../assessment-service
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://phase9_assessment:${PHASE9_ASSESSMENT_PASSWORD:?Use a URL-safe isolated test password}@postgres:5432/zango_assessment
+      JWT_PUBLIC_KEY_PATH: /run/secrets/phase9_public.pem
+      JWT_ISSUER: ${PHASE9_JWT_ISSUER:-http://localhost:8081}
+      JWT_AUDIENCE: ${PHASE9_JWT_AUDIENCE:-atlasminds}
+      EUREKA_ENABLED: "false"
+      DB_POOL_SIZE: "4"
+      DB_MAX_OVERFLOW: "2"
+    volumes:
+      - type: bind
+        source: ${PHASE9_TEST_PUBLIC_KEY:?Use an isolated test key}
+        target: /run/secrets/phase9_public.pem
+        read_only: true
+        bind: {create_host_path: false}
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [application, data]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 120s
+  frontend:
+    <<: *policy
+    build: ../../frontend
+    networks: [edge]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+  nginx:
+    <<: *policy
+    build:
+      context: ../..
+      dockerfile: modular-monolith/infrastructure/Dockerfile.target-nginx
+    ports: ["127.0.0.1:18080:80", "127.0.0.1:18443:443"]
+    networks: [edge, application]
+    healthcheck:
+      test: ["CMD-SHELL", "nginx -t"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+volumes:
+  phase9_pg_data: {}
+networks:
+  edge: {}
+  application: {internal: true}
+  data: {internal: true}

@@ -1,0 +1,100 @@
+databaseChangeLog:
+  - changeSet:
+      id: 005-create-session-contexts-and-quality
+      author: atlasminds
+      changes:
+        - createTable:
+            tableName: family_contexts
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_family_contexts
+                    nullable: false
+              - column:
+                  name: examinee_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_family_contexts_examinee
+                    references: examinee_profiles(id)
+              - column:
+                  name: assessment_session_id
+                  type: uuid
+              - column:
+                  name: form_version
+                  type: varchar(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: version_no
+                  type: integer
+                  defaultValueNumeric: 1
+                  constraints:
+                    nullable: false
+              - column:
+                  name: answers_json
+                  type: jsonb
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamp(6) with time zone
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: family_contexts
+            indexName: idx_family_contexts_session
+            columns:
+              - column:
+                  name: assessment_session_id
+        - createTable:
+            tableName: session_quality_records
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_session_quality_records
+                    nullable: false
+              - column:
+                  name: assessment_session_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uk_session_quality_session_id
+              - column:
+                  name: examinee_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_session_quality_examinee
+                    references: examinee_profiles(id)
+              - column:
+                  name: self_report_json
+                  type: jsonb
+              - column:
+                  name: observer_events_json
+                  type: jsonb
+              - column:
+                  name: disposition
+                  type: varchar(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: reason_codes_json
+                  type: jsonb
+              - column:
+                  name: recorded_by_user_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamp(6) with time zone
+                  constraints:
+                    nullable: false
