@@ -69,6 +69,14 @@ spring:
               uri: lb://USER-SERVICE
               predicates:
                 - Path=/api/v1/users/**
+            - id: consulting-service
+              uri: lb://CONSULTING-SERVICE
+              predicates:
+                - Path=/api/v1/consulting/**
+            - id: assessment-service
+              uri: lb://ASSESSMENT-SERVICE
+              predicates:
+                - Path=/api/v1/assessments/**
             - id: admin-service
               uri: lb://ADMIN-SERVICE
               predicates:

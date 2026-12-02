@@ -27,6 +27,7 @@ services:
         SERVICE: discovery-service
         PORT: "${DISCOVERY_PORT:-8761}"
     image: nextminds-discovery
+    pull_policy: build
     environment:
       EUREKA_HOSTNAME: discovery-service
       EUREKA_USERNAME: ${EUREKA_USERNAME:-root}
@@ -50,6 +51,7 @@ services:
         SERVICE: gateway-service
         PORT: "${GATEWAY_PORT:-8080}"
     image: nextminds-gateway
+    pull_policy: build
     depends_on:
       discovery-service:
         condition: service_healthy
@@ -103,6 +105,7 @@ services:
         SERVICE: auth-service
         PORT: "${AUTH_SERVICE_PORT:-8081}"
     image: nextminds-auth
+    pull_policy: build
     restart: unless-stopped
     stop_grace_period: 30s
     depends_on:
@@ -144,60 +147,61 @@ services:
     networks:
       - nextminds
 
-#  user-db:
-#    image: postgres:16
-#    restart: unless-stopped
-#    environment:
-#      POSTGRES_DB: ${USER_DB_NAME:-nextminds_user}
-#      POSTGRES_USER: ${USER_DB_USERNAME:-nextminds}
-#      POSTGRES_PASSWORD: ${USER_DB_PASSWORD:?Set USER_DB_PASSWORD}
-#    volumes:
-#      - nextminds-user-db:/var/lib/postgresql/data
-#    healthcheck:
-#      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
-#      interval: 10s
-#      timeout: 5s
-#      retries: 5
-#      start_period: 20s
-#    networks:
-#      - nextminds
-#
-#  user-service:
-#    build:
-#      context: .
-#      args:
-#        SERVICE: user-service
-#        PORT: "${USER_SERVICE_PORT:-8082}"
-#    image: nextminds-user
-#    restart: unless-stopped
-#    stop_grace_period: 30s
-#    depends_on:
-#      discovery-service:
-#        condition: service_healthy
-#      user-db:
-#        condition: service_healthy
-#    environment:
-#      USER_SERVICE_PORT: "${USER_SERVICE_PORT:-8082}"
-#      SERVER_SHUTDOWN: graceful
-#      SPRING_LIFECYCLE_TIMEOUT_PER_SHUTDOWN_PHASE: 20s
-#      EUREKA_SERVER_URL: http://${EUREKA_USERNAME:-root}:${EUREKA_PASSWORD:?Set EUREKA_PASSWORD}@discovery-service:${DISCOVERY_PORT:-8761}/eureka/
-#      USER_DB_HOST: user-db
-#      USER_DB_PORT: "5432"
-#      USER_DB_NAME: ${USER_DB_NAME:-nextminds_user}
-#      USER_DB_USERNAME: ${USER_DB_USERNAME:-nextminds}
-#      USER_DB_PASSWORD: ${USER_DB_PASSWORD:?Set USER_DB_PASSWORD}
-#      USER_DB_SCHEMA: ${USER_DB_SCHEMA:-public}
-#      LOGGING_FILE_NAME: ""
-#    ports:
-#      - "${USER_SERVICE_PORT:-8082}:${USER_SERVICE_PORT:-8082}"
-#    healthcheck:
-#      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:${USER_SERVICE_PORT:-8082}/actuator/health"]
-#      interval: 10s
-#      timeout: 5s
-#      retries: 5
-#      start_period: 90s
-#    networks:
-#      - nextminds
+  user-db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${USER_DB_NAME:-nextminds_user}
+      POSTGRES_USER: ${USER_DB_USERNAME:-nextminds}
+      POSTGRES_PASSWORD: ${USER_DB_PASSWORD:?Set USER_DB_PASSWORD}
+    volumes:
+      - nextminds-user-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - nextminds
+
+  user-service:
+    build:
+      context: .
+      args:
+        SERVICE: user-service
+        PORT: "${USER_SERVICE_PORT:-8082}"
+    image: nextminds-user
+    pull_policy: build
+    restart: unless-stopped
+    stop_grace_period: 30s
+    depends_on:
+      discovery-service:
+        condition: service_healthy
+      user-db:
+        condition: service_healthy
+    environment:
+      USER_SERVICE_PORT: "${USER_SERVICE_PORT:-8082}"
+      SERVER_SHUTDOWN: graceful
+      SPRING_LIFECYCLE_TIMEOUT_PER_SHUTDOWN_PHASE: 20s
+      EUREKA_SERVER_URL: http://${EUREKA_USERNAME:-root}:${EUREKA_PASSWORD:?Set EUREKA_PASSWORD}@discovery-service:${DISCOVERY_PORT:-8761}/eureka/
+      USER_DB_HOST: user-db
+      USER_DB_PORT: "5432"
+      USER_DB_NAME: ${USER_DB_NAME:-nextminds_user}
+      USER_DB_USERNAME: ${USER_DB_USERNAME:-nextminds}
+      USER_DB_PASSWORD: ${USER_DB_PASSWORD:?Set USER_DB_PASSWORD}
+      USER_DB_SCHEMA: ${USER_DB_SCHEMA:-public}
+      LOGGING_FILE_NAME: ""
+    ports:
+      - "127.0.0.1:${USER_SERVICE_PORT:-8082}:${USER_SERVICE_PORT:-8082}"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:${USER_SERVICE_PORT:-8082}/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
+    networks:
+      - nextminds
 
   admin-db:
     image: postgres:16
@@ -224,6 +228,7 @@ services:
         SERVICE: admin-service
         PORT: "${ADMIN_SERVICE_PORT:-8083}"
     image: nextminds-admin
+    pull_policy: build
     restart: unless-stopped
     stop_grace_period: 30s
     depends_on:
@@ -256,6 +261,89 @@ services:
       timeout: 5s
       retries: 5
       start_period: 90s
+    networks:
+      - nextminds
+
+  consulting-service:
+    build:
+      context: .
+      args:
+        SERVICE: consulting-service
+        PORT: "${CONSULTING_SERVICE_PORT:-8084}"
+    image: nextminds-consulting
+    pull_policy: build
+    restart: unless-stopped
+    depends_on:
+      discovery-service:
+        condition: service_healthy
+    environment:
+      CONSULTING_SERVICE_PORT: "${CONSULTING_SERVICE_PORT:-8084}"
+      EUREKA_SERVER_URL: http://${EUREKA_USERNAME:-root}:${EUREKA_PASSWORD:?Set EUREKA_PASSWORD}@discovery-service:${DISCOVERY_PORT:-8761}/eureka/
+      LOGGING_FILE_NAME: ""
+    ports:
+      - "127.0.0.1:${CONSULTING_SERVICE_PORT:-8084}:${CONSULTING_SERVICE_PORT:-8084}"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:${CONSULTING_SERVICE_PORT:-8084}/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
+    networks:
+      - nextminds
+
+  assessment-db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${ASSESSMENT_DB_NAME:-zango_assessment}
+      POSTGRES_USER: ${ASSESSMENT_DB_USERNAME:-zango}
+      POSTGRES_PASSWORD: ${ASSESSMENT_DB_PASSWORD:-zango}
+    volumes:
+      - nextminds-assessment-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - nextminds
+
+  assessment-service:
+    build:
+      context: ./assessment-service
+      dockerfile: Dockerfile
+    image: nextminds-assessment
+    pull_policy: build
+    restart: unless-stopped
+    depends_on:
+      discovery-service:
+        condition: service_healthy
+      assessment-db:
+        condition: service_healthy
+    environment:
+      APP_ENV: ${ASSESSMENT_APP_ENV:-dev}
+      APP_PORT: "${ASSESSMENT_SERVICE_PORT:-8000}"
+      DATABASE_URL: postgresql+asyncpg://${ASSESSMENT_DB_USERNAME:-zango}:${ASSESSMENT_DB_PASSWORD:-zango}@assessment-db:5432/${ASSESSMENT_DB_NAME:-zango_assessment}
+      JWT_PUBLIC_KEY_PATH: /run/secrets/public.pem
+      JWT_ISSUER: ${JWT_ISSUER:-http://localhost:8081}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-nextminds}
+      EUREKA_ENABLED: "true"
+      EUREKA_SERVER_URL: http://${EUREKA_USERNAME:-root}:${EUREKA_PASSWORD:?Set EUREKA_PASSWORD}@discovery-service:${DISCOVERY_PORT:-8761}/eureka/
+      EUREKA_APP_NAME: ASSESSMENT-SERVICE
+      EUREKA_INSTANCE_HOST: assessment-service
+      EUREKA_INSTANCE_PORT: "${ASSESSMENT_SERVICE_PORT:-8000}"
+    ports:
+      - "127.0.0.1:${ASSESSMENT_SERVICE_PORT:-8000}:${ASSESSMENT_SERVICE_PORT:-8000}"
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "${ASSESSMENT_SERVICE_PORT:-8000}"]
+    volumes:
+      - "${JWT_PUBLIC_KEY_FILE:-./gateway-service/keys/public.pem}:/run/secrets/public.pem:ro"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:${ASSESSMENT_SERVICE_PORT:-8000}/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     networks:
       - nextminds
 
@@ -295,3 +383,5 @@ volumes:
   nextminds-auth-db:
   nextminds-user-db:
   nextminds-admin-db:
+  nextminds-assessment-db:
+    name: assessment-service_zango-assessment-db

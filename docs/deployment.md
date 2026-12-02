@@ -6,6 +6,9 @@ One Dockerfile at the repository root builds every service. The image uses a JDK
 docker build --build-arg SERVICE=discovery-service --build-arg PORT=8761 -t nextminds-discovery .
 docker build --build-arg SERVICE=gateway-service --build-arg PORT=8080 -t nextminds-gateway .
 docker build --build-arg SERVICE=auth-service --build-arg PORT=8081 -t nextminds-auth .
+docker build --build-arg SERVICE=user-service --build-arg PORT=8082 -t nextminds-user .
+docker build --build-arg SERVICE=admin-service --build-arg PORT=8083 -t nextminds-admin .
+docker build --build-arg SERVICE=consulting-service --build-arg PORT=8084 -t nextminds-consulting .
 ```
 
 Compose builds the same images:

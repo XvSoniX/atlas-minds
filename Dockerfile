@@ -1,7 +1,10 @@
 # One image per module. Build from the repository root:
-#   docker build --build-arg SERVICE=discovery-service --build-arg PORT=8761 -t zango-discovery .
-#   docker build --build-arg SERVICE=gateway-service --build-arg PORT=8080 -t zango-gateway .
-#   docker build --build-arg SERVICE=auth-service --build-arg PORT=8081 -t zango-auth .
+#   docker build --build-arg SERVICE=discovery-service --build-arg PORT=8761 -t nextminds-discovery .
+#   docker build --build-arg SERVICE=gateway-service --build-arg PORT=8080 -t nextminds-gateway .
+#   docker build --build-arg SERVICE=auth-service --build-arg PORT=8081 -t nextminds-auth .
+#   docker build --build-arg SERVICE=user-service --build-arg PORT=8082 -t nextminds-user .
+#   docker build --build-arg SERVICE=admin-service --build-arg PORT=8083 -t nextminds-admin .
+#   docker build --build-arg SERVICE=consulting-service --build-arg PORT=8084 -t nextminds-consulting .
 
 ARG SERVICE=gateway-service
 ARG PORT=8080
@@ -18,6 +21,7 @@ COPY gateway-service/pom.xml gateway-service/pom.xml
 COPY auth-service/pom.xml auth-service/pom.xml
 COPY admin-service/pom.xml admin-service/pom.xml
 COPY consulting-service/pom.xml consulting-service/pom.xml
+COPY user-service/pom.xml user-service/pom.xml
 
 RUN chmod +x mvnw \
     && ./mvnw -B -ntp -pl "${SERVICE}" -am -DskipTests dependency:go-offline
@@ -26,7 +30,7 @@ COPY ${SERVICE}/src ${SERVICE}/src
 
 RUN set -eu \
     && ./mvnw -B -ntp -pl "${SERVICE}" -am -DskipTests package \
-    && jar="$(find "${SERVICE}/target" -maxdepth 1 -type f -name "${SERVICE}-*.jar" | head -n 1)" \
+    && jar="$(find "${SERVICE}/target" -maxdepth 1 -type f -name "${SERVICE}-*.jar" ! -name '*.original' | head -n 1)" \
     && test -n "${jar}" \
     && cp "${jar}" /src/app.jar
 
