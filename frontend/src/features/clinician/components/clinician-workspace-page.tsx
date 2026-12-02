@@ -1,43 +1,152 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { Gavel, ClipboardList, FileSignature, TestTube, Sparkles, ShieldAlert } from 'lucide-react'
 import { AppShell } from '@/components/shared'
 import { Button } from '@/components/ui/button'
 import { Card, CardTitle, CardDescription } from '@/components/ui/card'
+import { adminApi, type QuestionBankItem } from '@/features/admin/api/admin.api'
 import { ProtectedRoute, RoleGuard } from '@/features/auth'
 import { ApiError } from '@/services/api'
 import { clinicianApi } from '../api/clinician.api'
-import type { QueueItemResponse } from '../types/clinician.types'
+import type { QueueItemResponse, ReviewDecision } from '../types/clinician.types'
 import { ItemJudgeCard } from './item-judge-card'
 import { FamilyContextForm } from './family-context-form'
 import { ReportImportPanel } from './report-import-panel'
 
 type ClinicianTab = 'judging' | 'family-context' | 'reports'
+type AgeBandFilter = 'ALL' | '8-12' | '12-14' | '14-18'
+
+const AGE_BAND_OPTIONS: { value: AgeBandFilter; label: string; min?: number; max?: number }[] = [
+  { value: 'ALL', label: 'همه رده‌های سنی (۸ تا ۱۸ سال)' },
+  { value: '8-12', label: 'باند الف: ۸ تا ۱۲ سال (دبستان)', min: 8, max: 12 },
+  { value: '12-14', label: 'باند ب: ۱۲ تا ۱۴ سال (متوسطه اول)', min: 12, max: 14 },
+  { value: '14-18', label: 'باند ج: ۱۴ تا ۱۸ سال (متوسطه دوم)', min: 14, max: 18 },
+]
+
+interface ReviewableQuestionRow {
+  code: string
+  content: string
+  diagram?: string | null
+  options: { key: string; text: string }[]
+  minAge?: number
+  maxAge?: number
+  assessmentStatus: string
+  isActive: boolean
+  decision?: ReviewDecision | null
+  notes?: string | null
+  priority?: string
+  totalReviews: number
+}
 
 export function ClinicianWorkspacePage() {
   const [activeTab, setActiveTab] = useState<ClinicianTab>('judging')
+  const [ageBandFilter, setAgeBandFilter] = useState<AgeBandFilter>('8-12')
+  const [questions, setQuestions] = useState<QuestionBankItem[]>([])
   const [queue, setQueue] = useState<QueueItemResponse[]>([])
   const [queueError, setQueueError] = useState<string | null>(null)
-  const [selectedTarget, setSelectedTarget] = useState<QueueItemResponse | null>(null)
+  const [selectedCode, setSelectedCode] = useState<string | null>(null)
   const [sessionId, setSessionId] = useState('')
   const [examineeId, setExamineeId] = useState('')
 
-  useEffect(() => {
-    let cancelled = false
-    clinicianApi
-      .getReviewQueue()
-      .then((rows) => {
-        if (!cancelled) setQueue(rows)
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          setQueueError(err instanceof ApiError ? err.message : 'صف داوری خوانده نشد.')
-        }
-      })
-    return () => {
-      cancelled = true
+  const selectedAgeParams = useMemo(() => {
+    const found = AGE_BAND_OPTIONS.find((opt) => opt.value === ageBandFilter)
+    return found?.min !== undefined && found?.max !== undefined
+      ? { min: found.min, max: found.max }
+      : undefined
+  }, [ageBandFilter])
+
+  const loadReviewData = useCallback(async () => {
+    setQueueError(null)
+    try {
+      const [qRows, reviewRows] = await Promise.all([
+        adminApi
+          .listQuestions(
+            selectedAgeParams
+              ? { min_age: selectedAgeParams.min, max_age: selectedAgeParams.max }
+              : undefined,
+          )
+          .catch(() => [] as QuestionBankItem[]),
+        clinicianApi
+          .getReviewQueue(
+            selectedAgeParams
+              ? { minAge: selectedAgeParams.min, maxAge: selectedAgeParams.max }
+              : undefined,
+          )
+          .catch((err: unknown) => {
+            setQueueError(err instanceof ApiError ? err.message : 'صف داوری خوانده نشد.')
+            return [] as QueueItemResponse[]
+          }),
+      ])
+      setQuestions(qRows)
+      setQueue(reviewRows)
+    } catch (err: unknown) {
+      setQueueError(err instanceof ApiError ? err.message : 'اطلاعات داوری خوانده نشد.')
     }
-  }, [])
+  }, [selectedAgeParams])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void loadReviewData()
+    }, 0)
+    return () => {
+      window.clearTimeout(timer)
+    }
+  }, [loadReviewData])
+
+  const mergedItems: ReviewableQuestionRow[] = useMemo(() => {
+    const byCode = new Map<string, ReviewableQuestionRow>()
+    for (const q of questions) {
+      byCode.set(q.code, {
+        code: q.code,
+        content: q.content,
+        diagram: q.diagram,
+        options: q.options ?? [],
+        minAge: q.min_age,
+        maxAge: q.max_age,
+        assessmentStatus: q.status,
+        isActive: q.is_active,
+        decision:
+          q.status === 'PUBLISHED' && q.is_active
+            ? 'ACCEPTED'
+            : q.status === 'ARCHIVED'
+              ? 'REJECTED'
+              : q.status === 'DRAFT'
+                ? 'NEEDS_REVISION'
+                : null,
+        notes: null,
+        totalReviews: 0,
+      })
+    }
+    for (const r of queue) {
+      const existing = byCode.get(r.targetId)
+      if (existing) {
+        existing.decision = r.decision ?? existing.decision
+        existing.notes = r.notes ?? existing.notes
+        existing.priority = r.priority
+        existing.totalReviews = r.totalReviews
+      } else {
+        byCode.set(r.targetId, {
+          code: r.targetId,
+          content: `داوری هدف ${r.targetId}`,
+          options: [],
+          minAge: r.minAge ?? undefined,
+          maxAge: r.maxAge ?? undefined,
+          assessmentStatus: r.decision === 'ACCEPTED' ? 'PUBLISHED' : 'DRAFT',
+          isActive: r.decision === 'ACCEPTED',
+          decision: r.decision ?? null,
+          notes: r.notes ?? null,
+          priority: r.priority,
+          totalReviews: r.totalReviews,
+        })
+      }
+    }
+    return Array.from(byCode.values())
+  }, [questions, queue])
+
+  const selectedItem = useMemo(
+    () => mergedItems.find((item) => item.code === selectedCode) ?? null,
+    [mergedItems, selectedCode],
+  )
 
   return (
     <ProtectedRoute redirectTo="/login">
@@ -147,29 +256,97 @@ export function ClinicianWorkspacePage() {
             {/* Tab Views */}
             {activeTab === 'judging' && (
               <div className="space-y-4">
-                {queueError && <p className="text-xs text-destructive">{queueError}</p>}
-                {queue.length === 0 && !queueError && (
-                  <p className="text-xs text-muted-foreground">صف داوری خالی است.</p>
-                )}
-                <div className="space-y-2">
-                  {queue.map((item) => (
-                    <button
-                      key={`${item.targetId}-${item.targetVersion}`}
-                      type="button"
-                      onClick={() => setSelectedTarget(item)}
-                      className="flex w-full items-center justify-between rounded-xl border border-border-subtle bg-card px-3 py-2 text-start text-xs"
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border-subtle bg-surface-subtle p-3">
+                  <div className="flex items-center gap-2 text-xs">
+                    <span className="font-semibold text-foreground">فیلتر رده سنی سؤالات:</span>
+                    <select
+                      aria-label="فیلتر رده سنی داوری"
+                      value={ageBandFilter}
+                      onChange={(event) => {
+                        setAgeBandFilter(event.target.value as AgeBandFilter)
+                        setSelectedCode(null)
+                      }}
+                      className="h-9 rounded-xl border border-border-subtle bg-card px-3 text-xs text-foreground"
                     >
-                      <span className="font-mono">{item.targetId}</span>
-                      <span>
-                        {item.priority} · {item.totalReviews}
-                      </span>
-                    </button>
-                  ))}
+                      {AGE_BAND_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <span className="text-xs text-muted-foreground">
+                    تعداد سؤالات این بازه: {mergedItems.length}
+                  </span>
                 </div>
-                {selectedTarget && (
+
+                {queueError && <p className="text-xs text-destructive">{queueError}</p>}
+                {mergedItems.length === 0 && !queueError && (
+                  <p className="text-xs text-muted-foreground">سؤالی در این رده سنی یافت نشد.</p>
+                )}
+
+                <div className="max-h-72 space-y-2 overflow-y-auto pl-1">
+                  {mergedItems.map((item) => {
+                    const badgeText =
+                      item.decision === 'ACCEPTED'
+                        ? 'تأییدشده (فعال در آزمون)'
+                        : item.decision === 'REJECTED'
+                          ? 'رد شده (غیرفعال)'
+                          : item.decision === 'NEEDS_REVISION'
+                            ? 'نیازمند اصلاح (غیرفعال)'
+                            : 'در انتظار بررسی'
+                    const badgeColor =
+                      item.decision === 'ACCEPTED'
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : item.decision === 'REJECTED'
+                          ? 'text-destructive'
+                          : item.decision === 'NEEDS_REVISION'
+                            ? 'text-amber-600 dark:text-amber-400'
+                            : 'text-muted-foreground'
+
+                    return (
+                      <button
+                        key={item.code}
+                        type="button"
+                        onClick={() => setSelectedCode(item.code)}
+                        className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-start text-xs transition-colors cursor-pointer ${
+                          selectedCode === item.code
+                            ? 'border-brand bg-brand-subtle/40'
+                            : 'border-border-subtle bg-card hover:border-brand/40'
+                        }`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono font-semibold text-foreground">{item.code}</span>
+                            {item.minAge !== undefined && item.maxAge !== undefined && (
+                              <span className="rounded-md bg-surface-subtle px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                                {item.minAge}–{item.maxAge} سال
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-1 truncate text-muted-foreground">{item.content}</p>
+                        </div>
+                        <span className={`shrink-0 font-semibold ${badgeColor}`}>{badgeText}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+
+                {selectedItem && (
                   <ItemJudgeCard
-                    targetId={selectedTarget.targetId}
-                    targetVersion={selectedTarget.targetVersion}
+                    key={selectedItem.code}
+                    targetId={selectedItem.code}
+                    targetVersion="1.0"
+                    questionText={selectedItem.content}
+                    diagram={selectedItem.diagram}
+                    options={selectedItem.options}
+                    minAge={selectedItem.minAge}
+                    maxAge={selectedItem.maxAge}
+                    initialDecision={selectedItem.decision}
+                    initialNotes={selectedItem.notes}
+                    onComplete={() => {
+                      void loadReviewData()
+                    }}
                   />
                 )}
               </div>

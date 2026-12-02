@@ -24,7 +24,7 @@ export function calculateAge(dateOfBirth: string): number {
  * according to AtlasMinds psychometric engine standards.
  */
 export function calculateAgeBand(ageYears: number): ProfileCalculation {
-  if (ageYears >= 8 && ageYears < 11) {
+  if (ageYears >= 8 && ageYears < 12) {
     return {
       ageYears,
       ageBand: 'BAND_A',
@@ -32,7 +32,7 @@ export function calculateAgeBand(ageYears: number): ProfileCalculation {
     }
   }
 
-  if (ageYears >= 11 && ageYears < 14) {
+  if (ageYears >= 12 && ageYears < 14) {
     return {
       ageYears,
       ageBand: 'BAND_B',
@@ -61,9 +61,9 @@ export function calculateAgeBand(ageYears: number): ProfileCalculation {
 export function getAgeBandLabel(band: AgeBand): string {
   switch (band) {
     case 'BAND_A':
-      return 'باند الف (۸ تا ۱۱ سال - مقدماتی شناختی)'
+      return 'باند الف (۸ تا ۱۲ سال - مقدماتی شناختی)'
     case 'BAND_B':
-      return 'باند ب (۱۱ تا ۱۴ سال - تفکر الگوریتمی میانی)'
+      return 'باند ب (۱۲ تا ۱۴ سال - تفکر الگوریتمی میانی)'
     case 'BAND_C':
       return 'باند ج (۱۴ تا ۱۸ سال - حل مسئله و درک محاسباتی پیشرفته)'
     default:

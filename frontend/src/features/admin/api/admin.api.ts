@@ -104,10 +104,15 @@ export const adminApi = {
     })
   },
 
-  async listQuestions(): Promise<QuestionBankItem[]> {
+  async listQuestions(params?: {
+    min_age?: number
+    max_age?: number
+    status?: string
+  }): Promise<QuestionBankItem[]> {
     return apiRequest<QuestionBankItem[]>(apiClient, {
       method: 'GET',
       url: QUESTION_BANK,
+      params,
     })
   },
 
@@ -131,6 +136,8 @@ export interface QuestionBankItem {
   id: number
   code: string
   content: string
+  diagram?: string | null
+  options?: { key: string; text: string; order?: number }[]
   min_age: number
   max_age: number
   status: string

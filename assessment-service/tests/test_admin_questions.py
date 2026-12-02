@@ -80,3 +80,57 @@ async def test_admin_creates_active_question_without_leaking_the_key(admin_clien
     activated = await admin_client.post(f"/api/v1/assessments/admin/questions/{inactive}/activate")
     assert activated.status_code == 200
     assert activated.json()["is_active"] is True
+
+
+@pytest.mark.asyncio
+async def test_age_band_filter_and_review_sync_transitions(admin_client: AsyncClient):
+    app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser("admin-1", ["ROLE_ADMIN"])
+    p1 = _payload("Q-BAND-A")
+    p1["min_age"], p1["max_age"] = 8, 12
+    p2 = _payload("Q-BAND-B")
+    p2["min_age"], p2["max_age"] = 12, 14
+    p3 = _payload("Q-BAND-C")
+    p3["min_age"], p3["max_age"] = 14, 18
+
+    assert (await admin_client.post("/api/v1/assessments/admin/questions", json=p1)).status_code == 201
+    assert (await admin_client.post("/api/v1/assessments/admin/questions", json=p2)).status_code == 201
+    assert (await admin_client.post("/api/v1/assessments/admin/questions", json=p3)).status_code == 201
+
+    app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser("clinician-1", ["ROLE_CLINICIAN"])
+    band_a = await admin_client.get("/api/v1/assessments/admin/questions?min_age=8&max_age=12")
+    assert band_a.status_code == 200
+    assert [row["code"] for row in band_a.json()] == ["Q-BAND-A"]
+
+    band_b = await admin_client.get("/api/v1/assessments/admin/questions?min_age=12&max_age=14")
+    assert band_b.status_code == 200
+    assert [row["code"] for row in band_b.json()] == ["Q-BAND-B"]
+
+    # Sync REJECTED -> inactive + ARCHIVED
+    rej = await admin_client.post(
+        "/api/v1/assessments/admin/questions/review-sync",
+        headers={"X-Internal-Service-Token": "atlasminds-internal-sync-token"},
+        json={"question_code": "Q-BAND-A", "decision": "REJECTED", "comment": "Out of scope"},
+    )
+    assert rej.status_code == 200
+    assert rej.json()["is_active"] is False
+    assert rej.json()["status"] == "ARCHIVED"
+
+    # Sync NEEDS_REVISION -> inactive + DRAFT
+    rev = await admin_client.post(
+        "/api/v1/assessments/admin/questions/review-sync",
+        headers={"X-Internal-Service-Token": "atlasminds-internal-sync-token"},
+        json={"question_code": "Q-BAND-B", "decision": "NEEDS_REVISION", "comment": "Fix wording"},
+    )
+    assert rev.status_code == 200
+    assert rev.json()["is_active"] is False
+    assert rev.json()["status"] == "DRAFT"
+
+    # Sync ACCEPTED -> active + PUBLISHED
+    acc = await admin_client.post(
+        "/api/v1/assessments/admin/questions/review-sync",
+        headers={"X-Internal-Service-Token": "atlasminds-internal-sync-token"},
+        json={"question_code": "Q-BAND-A", "decision": "ACCEPTED"},
+    )
+    assert acc.status_code == 200
+    assert acc.json()["is_active"] is True
+    assert acc.json()["status"] == "PUBLISHED"

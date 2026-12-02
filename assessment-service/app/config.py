@@ -41,6 +41,7 @@ class Settings(BaseSettings):
     JWT_ISSUER: str = "http://localhost:8081"
     JWT_AUDIENCE: str = "atlasminds"
     JWT_ALGORITHM: str = "RS256"
+    INTERNAL_SERVICE_TOKEN: str = "atlasminds-internal-sync-token"
 
     # Eureka Service Discovery
     EUREKA_ENABLED: bool = True
