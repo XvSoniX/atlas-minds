@@ -17,7 +17,7 @@ export function NotFoundView() {
       data-slot="not-found-view"
       className="flex min-h-screen flex-col items-center justify-center p-4"
     >
-      <Card className="w-full max-w-sm text-center">
+      <Card className="w-full max-w-[24rem] text-center">
         <CardHeader>
           <CardTitle className="text-2xl font-bold">404</CardTitle>
           <CardDescription>The requested page could not be found.</CardDescription>

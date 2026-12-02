@@ -29,7 +29,7 @@ export function parseEnv(rawEnv?: Record<string, string | undefined> | null): Ap
 
   return Object.freeze({
     API_BASE_URL: safeEnv.VITE_API_BASE_URL || '/api',
-    APP_NAME: safeEnv.VITE_APP_NAME || 'Zango',
+    APP_NAME: safeEnv.VITE_APP_NAME || 'AtlasMind',
     APP_ENV,
     API_TIMEOUT,
     IS_DEV: APP_ENV === 'development',

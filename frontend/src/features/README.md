@@ -17,9 +17,9 @@ src/features/{feature-name}/
 
 ## Architectural Boundaries & Rules
 
-1. **Explicit Public Interface (`index.ts`)**:
+1. **Explicit Public Interface (`admin/index.ts`)**:
    - External code (other features, `app/`, etc.) must **only** import from `src/features/{feature-name}` (the barrel file).
-   - Internal implementation details (sub-components, internal helpers) stay unexported from `index.ts`.
+   - Internal implementation details (sub-components, internal helpers) stay unexported from `admin/index.ts`.
 
 2. **No Circular Feature Dependencies**:
    - Feature A must not import from Feature B if Feature B imports from Feature A.

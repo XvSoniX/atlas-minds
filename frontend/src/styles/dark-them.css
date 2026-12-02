@@ -1,0 +1,368 @@
+.dark {
+  color-scheme: dark;
+
+  /* Main colors */
+  --background: oklch(0.19 0.035 275);
+  --foreground: oklch(0.96 0.015 280);
+
+  /* Surfaces */
+  --card: oklch(0.25 0.045 275 / 0.72);
+  --card-foreground: oklch(0.96 0.015 280);
+
+  --popover: oklch(0.24 0.045 275 / 0.96);
+  --popover-foreground: oklch(0.96 0.015 280);
+
+  /* Brand */
+  --primary: oklch(0.72 0.17 280);
+  --primary-foreground: oklch(0.99 0 0);
+
+  --secondary: oklch(0.68 0.15 260);
+  --secondary-foreground: oklch(0.98 0 0);
+
+  --accent: oklch(0.78 0.13 195);
+  --accent-foreground: oklch(0.2 0.04 260);
+
+  /* Neutral */
+  --muted: oklch(0.29 0.035 275);
+  --muted-foreground: oklch(0.76 0.025 275);
+
+  --border: oklch(0.85 0.06 280 / 0.16);
+  --input: oklch(0.85 0.06 280 / 0.12);
+  --ring: oklch(0.72 0.17 280);
+
+  /* Glass */
+  --glass-fill: oklch(1 0 0 / 0.07);
+  --glass-fill-strong: oklch(1 0 0 / 0.13);
+  --glass-edge: oklch(1 0 0 / 0.19);
+  --glass-shadow: oklch(0 0 0 / 0.32);
+
+  --glass-violet: oklch(0.72 0.19 285);
+  --glass-blue: oklch(0.72 0.16 262);
+  --glass-teal: oklch(0.78 0.13 200);
+}
+
+/* Background */
+
+.dark body {
+  background-color: var(--background);
+  color: var(--foreground);
+}
+
+/* Main glass canvas */
+
+.dark .glass-canvas {
+  color: var(--foreground);
+}
+
+/* Glass surfaces */
+
+.dark .glass-canvas .glass {
+  background: linear-gradient(135deg, var(--glass-fill-strong), var(--glass-fill));
+
+  border: 1px solid var(--glass-edge);
+
+  box-shadow:
+    0 18px 44px var(--glass-shadow),
+    inset 0 1px 0 oklch(1 0 0 / 0.12);
+}
+
+/* Cards */
+
+.dark .card,
+.dark [data-slot='card'] {
+  background: var(--card);
+  color: var(--card-foreground);
+  border-color: var(--border);
+}
+
+/* Sidebar */
+
+.dark aside,
+.dark .sidebar {
+  background: oklch(0.22 0.045 280 / 0.75);
+  border-color: var(--border);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+/* Inputs */
+
+.dark input,
+.dark textarea,
+.dark select {
+  background: oklch(0.2 0.035 275 / 0.7);
+  color: var(--foreground);
+  border-color: var(--border);
+}
+
+.dark input::placeholder,
+.dark textarea::placeholder {
+  color: var(--muted-foreground);
+}
+
+.dark input:focus,
+.dark textarea:focus,
+.dark select:focus {
+  border-color: var(--primary);
+  outline: none;
+  box-shadow: 0 0 0 3px oklch(0.72 0.17 280 / 0.18);
+}
+
+/* Buttons */
+
+.dark button {
+  transition:
+    background-color 0.25s ease,
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
+}
+
+.dark .gradient-button {
+  background: linear-gradient(
+    100deg,
+    var(--glass-violet),
+    var(--glass-blue) 55%,
+    var(--glass-teal)
+  );
+
+  color: white;
+  box-shadow: 0 12px 30px oklch(0.5 0.2 280 / 0.3);
+}
+
+/* Text */
+
+.dark .gradient-text {
+  background: linear-gradient(95deg, var(--glass-violet), var(--glass-blue) 55%, var(--glass-teal));
+
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.dark .text-muted,
+.dark .muted {
+  color: var(--muted-foreground);
+}
+
+/* Borders and separators */
+
+.dark hr,
+.dark .separator {
+  border-color: var(--border);
+}
+
+/* Hover */
+
+.dark .glass-canvas .glass:hover {
+  border-color: oklch(0.85 0.1 280 / 0.3);
+  box-shadow:
+    0 20px 48px oklch(0 0 0 / 0.3),
+    0 0 20px oklch(0.65 0.16 280 / 0.08);
+}
+
+/* Selection */
+
+.dark ::selection {
+  background: oklch(0.65 0.18 280 / 0.45);
+  color: white;
+}
+
+/* Scrollbar */
+
+.dark {
+  scrollbar-color: oklch(0.55 0.12 280 / 0.6) oklch(0.22 0.04 275);
+}
+
+.theme-toggle {
+  position: fixed;
+  inset-inline-end: 1rem;
+  bottom: 1rem;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  color: var(--foreground);
+  background: var(--card);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 16%);
+  cursor: pointer;
+}
+.theme-toggle svg {
+  width: 1.35rem;
+  height: 1.35rem;
+}
+.theme-toggle:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 3px;
+}
+.back-button {
+  position: fixed;
+  inset-inline-start: 1rem;
+  bottom: 1rem;
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  height: 3rem;
+  padding: 0 1.05rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--foreground);
+  background: var(--card);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 16%);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+  transition:
+    transform 0.2s,
+    background 0.2s;
+}
+.back-button svg {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+.back-button:hover {
+  transform: translateX(2px);
+  background: var(--muted);
+}
+.back-button:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 3px;
+}
+@media (max-width: 640px) {
+  .back-button {
+    height: 2.6rem;
+    padding: 0 0.8rem;
+    font-size: 0.75rem;
+  }
+}
+.dark .landing-nav a:hover,
+.dark .landing-nav a[aria-current='page'] {
+  background: rgb(255 255 255 / 12%);
+}
+.dark .glass-canvas .gradient-button {
+  color: #10142e;
+}
+.dark .profile-page {
+  color: var(--foreground);
+}
+.dark
+  .profile-page
+  :is(
+    .profile-sidebar,
+    .profile-hero,
+    .profile-form-card,
+    .profile-age-card,
+    .profile-help-card,
+    .profile-sidebar-note
+  ) {
+  background: linear-gradient(145deg, #25284e, #1a1e3e);
+  border-color: var(--border);
+}
+.dark
+  .profile-page
+  :is(
+    .profile-heading h1,
+    .profile-breadcrumb strong,
+    .summary-item strong,
+    .detail-row strong,
+    .profile-field
+  ) {
+  color: var(--foreground);
+}
+.dark
+  .profile-page
+  :is(
+    .profile-menu-item,
+    .profile-logout,
+    .profile-breadcrumb,
+    .eyebrow,
+    .profile-heading p,
+    .hero-copy p,
+    .summary-item small,
+    .section-title-row p,
+    .detail-label,
+    .profile-empty-tip,
+    .profile-age-card p,
+    .profile-help-card p,
+    .age-range,
+    .birth-field small,
+    .profile-footer,
+    .profile-sidebar-note p
+  ) {
+  color: var(--muted-foreground);
+}
+.dark
+  .profile-page
+  :is(
+    .summary-item,
+    .profile-language,
+    .profile-icon-button,
+    .profile-mini-avatar,
+    .edit-profile-button,
+    .cancel-profile-button,
+    .sidebar-note-icon,
+    .avatar-edit
+  ) {
+  background: rgb(255 255 255 / 8%);
+  border-color: var(--border);
+  color: var(--foreground);
+}
+.dark
+  .profile-page
+  :is(
+    .profile-menu-item.active,
+    .profile-menu-item:hover,
+    .heading-decoration,
+    .profile-empty-tip button,
+    .profile-help-card a,
+    .profile-empty-tip > svg,
+    .detail-icon,
+    .section-title-icon,
+    .help-icon,
+    .date-input-wrap > svg,
+    .summary-icon.purple,
+    .summary-icon.blue
+  ) {
+  color: #bfb1ff;
+}
+.dark .profile-page .profile-menu-item:hover {
+  background: rgb(255 255 255 / 8%);
+}
+.dark .profile-page .profile-field input {
+  background: #171b36;
+  color: var(--foreground);
+  border-color: var(--border);
+}
+.dark .profile-page .profile-field input:focus {
+  border-color: var(--ring);
+  background: #202647;
+}
+.dark .profile-page .profile-field input::placeholder {
+  color: var(--muted-foreground);
+}
+.dark
+  .profile-page
+  :is(
+    .profile-status,
+    .age-hint.valid,
+    .profile-feedback.success,
+    .age-card-icon,
+    .summary-icon.cyan
+  ) {
+  color: #74e8d8;
+}
+.dark .profile-page :is(.age-hint.invalid, .profile-feedback.error) {
+  color: #ffadc9;
+}
+.dark .profile-page .save-profile-button {
+  color: #10142e;
+  background: linear-gradient(100deg, #bd9aff, #91b4ff 55%, #61e3d7);
+}
+.dark .assessment-page .question-submit {
+  color: #10142e;
+}

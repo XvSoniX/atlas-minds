@@ -52,7 +52,7 @@ async function runArchitectureVerification() {
     // Test parseEnv fallbacks and edge cases
     const defaultEnv = parseEnv({})
     assert.strictEqual(defaultEnv.API_BASE_URL, '/api', 'Default API_BASE_URL is /api')
-    assert.strictEqual(defaultEnv.APP_NAME, 'Zango', 'Default APP_NAME is Zango')
+    assert.strictEqual(defaultEnv.APP_NAME, 'AtlasMind', 'Default APP_NAME is AtlasMind')
     assert.strictEqual(defaultEnv.APP_ENV, 'development', 'Default APP_ENV is development')
     assert.strictEqual(defaultEnv.API_TIMEOUT, 15000, 'Default API_TIMEOUT is 15000')
     assert.strictEqual(defaultEnv.IS_DEV, true, 'Default IS_DEV is true')
@@ -101,7 +101,7 @@ async function runArchitectureVerification() {
     assert.strictEqual(HTTP_STATUS.INTERNAL_SERVER_ERROR, 500)
     assert.strictEqual(ROUTE_PATHS.HOME, '/')
     assert.strictEqual(ROUTE_PATHS.NOT_FOUND, '*')
-    assert.strictEqual(STORAGE_KEYS.AUTH_TOKEN, 'zango_access_token')
+    assert.strictEqual(STORAGE_KEYS.AUTH_TOKEN, 'atlasmind_access_token')
 
     console.log('   ✓ Config and Env parsing and fallbacks verified.')
 
@@ -339,13 +339,21 @@ async function runArchitectureVerification() {
     assert.notStrictEqual(routerA, routerC, 'resetDefaultRouter clears cached router instance')
     resetDefaultRouter()
 
-    // Root route rendering test
+    // Root route rendering test (landing page)
     const homeRouter = createAppRouter(appRoutes, { initialEntries: ['/'] })
     const homeHtml = ReactDOMServer.renderToString(
       React.createElement(AppRouter, { router: homeRouter }),
     )
-    assert(homeHtml.includes('data-slot="card"'), 'Root route renders verification card')
-    assert(homeHtml.includes('Shadcn/ui Verification'), 'Root route renders card title')
+    assert(homeHtml.includes('data-slot="landing-view"'), 'Root route renders the landing page')
+    assert(homeHtml.includes('AtlasMind'), 'Root route renders the AtlasMind brand')
+
+    // Component harness route (shadcn/ui primitives)
+    const harnessRouter = createAppRouter(appRoutes, { initialEntries: ['/dev/ui'] })
+    const harnessHtml = ReactDOMServer.renderToString(
+      React.createElement(AppRouter, { router: harnessRouter }),
+    )
+    assert(harnessHtml.includes('data-slot="card"'), 'Harness route renders verification card')
+    assert(harnessHtml.includes('Shadcn/ui Verification'), 'Harness route renders card title')
 
     // 404 Not Found route rendering test
     const notFoundRouter = createAppRouter(appRoutes, { initialEntries: ['/non-existent-page'] })

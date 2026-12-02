@@ -1,6 +1,6 @@
-# Zango Frontend
+# AtlasMind Frontend
 
-React 19 + Vite 8 + TypeScript application for the Zango platform.
+React 19 + Vite 8 + TypeScript application for the AtlasMind platform.
 
 ## Available Scripts
 

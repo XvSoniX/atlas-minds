@@ -1,10 +1,12 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
-@import '@fontsource-variable/geist';
+@import '@fontsource-variable/vazirmatn';
 
 /* Centralized Design Token System */
 @import './styles/tokens/index.css';
+@import './styles/atlasmind.css';
+@import './styles/dark-them.css';
 
 @custom-variant dark (&:is(.dark *));
 
@@ -17,5 +19,18 @@
   }
   html {
     @apply font-sans;
+  }
+}
+
+/* Scrollbars stay functional but invisible — the design has none. */
+@layer base {
+  * {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  *::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+    display: none;
   }
 }

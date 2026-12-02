@@ -1,0 +1,527 @@
+/* AtlasMind landing page. Surfaces/gradients come from glass.css; this file only
+   holds the layout and the decorative pieces that are unique to the home page.
+   Designed at 1456×819 and scaled with vw/rem. */
+
+.landing {
+  --ink: oklch(0.27 0.14 280);
+  --violet: var(--glass-violet);
+  --blue: var(--glass-blue);
+  --teal: var(--glass-teal);
+}
+.dark .landing {
+  --ink: oklch(0.95 0.03 285);
+}
+
+.landing-page {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  min-height: 100vh;
+  max-width: 100rem;
+  margin: 0 auto;
+  flex-direction: column;
+  padding: 1.75rem 4.1% 2.25rem;
+}
+
+/* ---------- header ---------- */
+.landing-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.landing-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  white-space: nowrap;
+  border-radius: 999px;
+  padding: 0.85rem 1.6rem;
+  font-size: 0.95rem;
+  font-weight: 500;
+  color: var(--ink);
+  text-decoration: none;
+}
+.landing-pill svg {
+  width: 1.5rem;
+  height: 1.5rem;
+  stroke-width: 1.7;
+}
+.landing-nav {
+  display: flex;
+  align-items: center;
+  gap: 1.4rem;
+  margin-inline: auto;
+}
+.landing-nav a {
+  border-radius: 999px;
+  padding: 0.7rem 1.65rem;
+  font-size: 0.95rem;
+  font-weight: 500;
+  color: var(--ink);
+  text-decoration: none;
+  transition: background 0.2s;
+}
+.landing-nav a:hover {
+  background: oklch(1 0 0 / 0.4);
+}
+.landing-nav a[aria-current='page'] {
+  font-weight: 800;
+  background: oklch(1 0 0 / 0.7);
+  box-shadow:
+    0 8px 22px oklch(0.55 0.22 285 / 0.12),
+    inset 0 0 0 1px var(--glass-edge);
+}
+.landing-brand {
+  text-decoration: none;
+}
+
+/* ---------- hero ---------- */
+.landing-hero {
+  position: relative;
+  padding: clamp(2.5rem, 12vh, 6.5rem) 0 clamp(1rem, 3vh, 2rem);
+  text-align: center;
+}
+.landing-title {
+  direction: ltr;
+  margin: 0;
+  font-size: clamp(3.6rem, 9vw, 8.2rem);
+  line-height: 0.98;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  background: linear-gradient(
+    96deg,
+    oklch(0.27 0.14 278) 18%,
+    oklch(0.34 0.18 280) 62%,
+    oklch(0.46 0.23 286) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 6px 20px oklch(1 0 0 / 0.55));
+}
+.dark .landing-title {
+  background: linear-gradient(96deg, oklch(0.97 0.02 285), oklch(0.8 0.12 285));
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+.landing-tagline {
+  margin: -0.7rem 0 0;
+  font-size: clamp(1.15rem, 2.3vw, 2.1rem);
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  background: linear-gradient(90deg, var(--violet), var(--blue) 62%, var(--teal));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.landing-sub {
+  display: flex;
+  max-width: 48vw;
+  min-width: 18rem;
+  margin: 0.7rem auto 1.6rem;
+  align-items: center;
+  justify-content: center;
+  gap: 1.1rem;
+  font-size: clamp(1rem, 1.5vw, 1.4rem);
+  font-weight: 500;
+  color: var(--ink);
+}
+.landing-sub::before,
+.landing-sub::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, oklch(0.55 0.2 285 / 0.55));
+}
+.landing-sub::after {
+  transform: scaleX(-1);
+}
+.landing-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.1rem;
+  border-radius: 999px;
+  padding: 1.05rem 2.6rem;
+  font-size: 1.2rem;
+  font-weight: 600;
+  text-decoration: none;
+  /* violet on the left, turquoise on the right, like the design */
+  background: linear-gradient(90deg, var(--violet), var(--blue) 50%, var(--teal));
+}
+.landing-cta svg {
+  width: 1.6rem;
+  height: 1.6rem;
+}
+
+/* ---------- cards ---------- */
+.landing-grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1.5rem;
+  margin-top: auto;
+}
+.landing-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 1.3rem;
+  overflow: hidden;
+  border-radius: 1.9rem;
+  padding: 1.55rem 1.7rem;
+  color: var(--ink);
+  text-decoration: none;
+  transition:
+    transform 0.2s,
+    box-shadow 0.2s;
+}
+.landing-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 22px 50px oklch(0.5 0.2 285 / 0.22);
+}
+.landing-card:focus-visible,
+.landing-pill:focus-visible,
+.landing-nav a:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 3px;
+}
+/* the right-most card has a frosted sheet peeking in on its far side */
+.landing-card:first-child::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: 5.5rem;
+  border-radius: 1.9rem;
+  background: linear-gradient(90deg, oklch(1 0 0 / 0.1), oklch(1 0 0 / 0.38));
+  border-inline-start: 1px solid var(--glass-edge);
+  pointer-events: none;
+}
+.landing-icon {
+  display: grid;
+  width: 5.3rem;
+  height: 5.3rem;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  box-shadow:
+    0 12px 26px oklch(0.5 0.2 275 / 0.32),
+    inset 0 2px 0 oklch(1 0 0 / 0.35);
+}
+.landing-icon svg {
+  width: 2.4rem;
+  height: 2.4rem;
+}
+.landing-text {
+  flex: 1;
+  min-width: 0;
+}
+.landing-card h3 {
+  margin: 0 0 0.4rem;
+  font-size: 1.3rem;
+  font-weight: 800;
+}
+.landing-card p {
+  margin: 0;
+  font-size: 0.95rem;
+  color: oklch(0.36 0.1 280);
+}
+.dark .landing-card p {
+  color: var(--muted-foreground);
+}
+.landing-go {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: oklch(1 0 0 / 0.82);
+  box-shadow: 0 4px 12px oklch(0.5 0.2 285 / 0.14);
+  color: var(--violet);
+}
+.landing-go svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+/* ---------- community strip ---------- */
+.landing-strip {
+  display: flex;
+  direction: ltr; /* icon + dots sit on the far sides, like the design */
+  align-items: center;
+  gap: 1.3rem;
+  margin-top: 2.1rem;
+  border-radius: 1.9rem;
+  padding: 1.55rem 2.4rem;
+  font-size: 1.05rem;
+  font-weight: 500;
+  color: var(--ink);
+}
+.landing-strip-icon {
+  width: 3.3rem;
+  height: 2.6rem;
+  flex: none;
+  color: var(--violet);
+}
+.landing-strip-divider {
+  width: 1px;
+  height: 2.6rem;
+  background: oklch(0.5 0.1 285 / 0.28);
+}
+.landing-strip p {
+  margin: 0;
+  flex: none;
+  direction: rtl;
+}
+.landing-dots {
+  margin-inline-start: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+}
+.landing-dots i {
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 50%;
+  background: oklch(0.82 0.08 285);
+}
+.landing-dots i:first-child {
+  width: 2.1rem;
+  border-radius: 99px;
+  background: var(--violet);
+}
+
+/* ---------- decorations ---------- */
+.landing-decor {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.landing-float {
+  position: absolute;
+  display: grid;
+  width: 12.2%;
+  max-width: 12.5rem;
+  min-width: 7rem;
+  aspect-ratio: 1.02;
+  place-items: center;
+  border-radius: 2.1rem;
+  background: linear-gradient(140deg, oklch(1 0 0 / 0.5), oklch(1 0 0 / 0.16));
+}
+.landing-float--star {
+  top: 22.5%;
+  left: 5.6%;
+  transform: rotate(10deg);
+}
+.landing-float--star svg {
+  width: 52%;
+  height: 52%;
+  color: var(--violet);
+  fill: none;
+}
+.landing-float--bars {
+  top: 23%;
+  right: 5.4%;
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 2rem;
+  direction: ltr;
+  transform: rotate(10deg);
+}
+.landing-bar {
+  width: 1.55rem;
+  border-radius: 0.5rem;
+}
+.landing-bar--1 {
+  height: 3.1rem;
+  background: linear-gradient(180deg, oklch(0.62 0.21 290), oklch(0.56 0.22 285));
+}
+.landing-bar--2 {
+  height: 4.6rem;
+  background: linear-gradient(180deg, oklch(0.62 0.19 270), oklch(0.58 0.21 262));
+}
+.landing-bar--3 {
+  height: 6.5rem;
+  background: linear-gradient(180deg, oklch(0.78 0.13 195), oklch(0.7 0.13 205));
+}
+.landing-orb {
+  position: absolute;
+  border-radius: 50%;
+  box-shadow: 0 8px 18px oklch(0.4 0.2 280 / 0.35);
+}
+.landing-orb--violet {
+  top: 40.5%;
+  left: 17.4%;
+  width: 1.7rem;
+  height: 1.7rem;
+  background: radial-gradient(circle at 35% 30%, oklch(0.8 0.12 290), oklch(0.5 0.24 285) 70%);
+}
+.landing-orb--blue {
+  top: 42%;
+  right: 3.4%;
+  width: 1.15rem;
+  height: 1.15rem;
+  background: radial-gradient(circle at 35% 30%, oklch(0.75 0.14 255), oklch(0.46 0.22 265) 70%);
+}
+.landing-sparkle {
+  position: absolute;
+  color: oklch(0.62 0.19 285);
+  filter: drop-shadow(0 4px 8px oklch(0.55 0.2 285 / 0.3));
+}
+.landing-sparkle--a {
+  top: 25%;
+  left: 23.4%;
+  width: 1.7rem;
+  height: 1.7rem;
+}
+.landing-sparkle--b {
+  top: 22%;
+  left: 69.8%;
+  width: 2.5rem;
+  height: 2.5rem;
+  color: oklch(0.6 0.19 255);
+}
+.landing-sparkle--c {
+  top: 52.5%;
+  left: 22.8%;
+  width: 1.7rem;
+  height: 1.7rem;
+  color: oklch(0.6 0.19 255);
+}
+.landing-sparkle--d {
+  top: 52.5%;
+  left: 79.8%;
+  width: 1.55rem;
+  height: 1.55rem;
+}
+.landing-dotgrid {
+  position: absolute;
+  top: 52%;
+  right: 4.9%;
+  display: grid;
+  grid-template-columns: repeat(4, 0.8rem);
+  gap: 1.4rem 1.35rem;
+}
+.landing-dotgrid i {
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 0.2rem;
+  background: oklch(0.7 0.12 285 / 0.28);
+}
+
+/* ---------- responsive ---------- */
+@media (max-width: 1100px) {
+  .landing-float,
+  .landing-orb,
+  .landing-dotgrid,
+  .landing-sparkle--c,
+  .landing-sparkle--d {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .landing-page {
+    padding: 1.25rem 1.1rem 1.9rem;
+  }
+  .landing-pill {
+    padding: 0.65rem 1.1rem;
+    font-size: 0.85rem;
+  }
+  .landing-pill svg {
+    width: 1.2rem;
+    height: 1.2rem;
+  }
+  .landing-brand .logo {
+    width: 2.6rem;
+    height: 2.6rem;
+  }
+  .landing-brand .brand-text {
+    font-size: 1.45rem;
+  }
+  .landing-hero {
+    padding-top: 3.2rem;
+  }
+  .landing-tagline {
+    margin-top: 0.4rem;
+  }
+  .landing-icon {
+    width: 4rem;
+    height: 4rem;
+  }
+  .landing-icon svg {
+    width: 1.9rem;
+    height: 1.9rem;
+  }
+  .landing-card {
+    padding: 1.1rem 1.2rem;
+    gap: 1rem;
+  }
+  .landing-strip {
+    direction: rtl;
+    gap: 0.9rem;
+  }
+  .landing-strip-divider {
+    display: none;
+  }
+  .landing-strip p {
+    flex: 1 1 10rem;
+    min-width: 0;
+  }
+  .landing-dots {
+    flex-basis: 100%;
+    justify-content: center;
+    margin-inline-start: 0;
+  }
+  .landing-nav {
+    order: 3;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.35rem;
+    margin-inline: 0;
+  }
+  .landing-nav a {
+    padding: 0.5rem 0.85rem;
+    font-size: 0.82rem;
+  }
+  .landing-header {
+    flex-direction: row-reverse;
+    flex-wrap: wrap;
+  }
+  .landing-sub {
+    max-width: 92vw;
+    min-width: 0;
+  }
+  .landing-sub::before,
+  .landing-sub::after {
+    display: none;
+  }
+  .landing-grid {
+    grid-template-columns: 1fr;
+    margin-top: 1.5rem;
+  }
+  .landing-card:first-child::after {
+    display: none;
+  }
+  .landing-strip {
+    flex-wrap: wrap;
+    padding: 1.2rem;
+  }
+  .landing-sparkle {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .landing-card,
+  .landing-nav a {
+    transition: none;
+  }
+}

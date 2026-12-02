@@ -22,7 +22,7 @@ import { Input } from '@/components/ui/input'
 export function RootView() {
   return (
     <main className="flex min-h-screen flex-col items-center justify-center p-4">
-      <Card className="w-full max-w-sm">
+      <Card className="w-full max-w-[24rem]">
         <CardHeader>
           <CardTitle>Shadcn/ui Verification</CardTitle>
           <CardDescription>Minimal component integration verification harness.</CardDescription>

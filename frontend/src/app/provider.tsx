@@ -1,6 +1,7 @@
 import { Suspense, type ReactNode } from 'react'
 import { ErrorBoundary } from '@/components/shared/error-boundary'
 import { LoadingSpinner } from '@/components/shared/loading-spinner'
+import { TokenProvider } from '@/features/auth'
 
 export interface AppProviderProps {
   children: ReactNode
@@ -16,7 +17,7 @@ export function AppProvider({ children }: AppProviderProps) {
           </div>
         }
       >
-        {children}
+        <TokenProvider>{children}</TokenProvider>
       </Suspense>
     </ErrorBoundary>
   )

@@ -71,7 +71,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
           data-slot="error-boundary-fallback"
           className="flex min-h-screen items-center justify-center p-4"
         >
-          <Card className="w-full max-w-md">
+          <Card className="w-full max-w-[28rem]">
             <CardHeader>
               <CardTitle className="text-destructive">Something went wrong</CardTitle>
               <CardDescription>

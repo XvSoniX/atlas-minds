@@ -10,5 +10,5 @@ export const appConfig = Object.freeze({
 
 export { env, parseEnv } from './env'
 export type { AppEnv } from './env'
-export { HTTP_STATUS, ROUTE_PATHS, STORAGE_KEYS } from './constants'
+export { BRAND, HTTP_STATUS, ROUTE_PATHS, STORAGE_KEYS } from './constants'
 export type { HttpStatus } from './constants'

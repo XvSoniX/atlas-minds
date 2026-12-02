@@ -6,7 +6,7 @@
 
 :root {
   /* Base Radius (Default for Shadcn/ui) */
-  --radius: 0.625rem; /* 10px */
+  --radius: 0.875rem; /* 14px */
 
   /* Derived Scales */
   --radius-none: 0px;
