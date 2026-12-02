@@ -1,4 +1,0 @@
-logging:
-  level:
-    root: ${USER_LOG_LEVEL:INFO}
-    ir.atlasminds.user: ${USER_LOG_LEVEL:INFO}

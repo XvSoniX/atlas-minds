@@ -1,0 +1,11 @@
+# Modular monolith
+
+Auth, User, Admin and Consulting run as one Spring Boot application with independent persistence units, transaction managers and PostgreSQL databases. Admin calls the Auth module through an in-process API. Assessment remains an independent Python process and database.
+
+From the repository root, `docker compose up -d` starts the isolated development stack. Open `https://localhost:18443` and accept the self-signed development certificate. The initial bootstrap creates development-only keys, provisions five databases, initializes the Java schemas and runs Assessment's Alembic migrations and seed script. It uses project-scoped volumes and does not import or modify existing production data. See the root README for usage and safety limits.
+
+For Java development use Java 24 and `./mvnw test` or `./mvnw -f modular-monolith/pom.xml test`. Configure four independent `{AUTH,USER,ADMIN,CONSULTING}_DB_{HOST,PORT,NAME,USERNAME,PASSWORD,SCHEMA}` settings and `JWT_PRIVATE_KEY_PATH` when starting outside Compose. Hibernate validates schemas; ordinary application startup never runs Liquibase automatically.
+
+`platform/bootstrap/IsolatedSchemaBootstrap.java` is a one-shot development bootstrap. It connects to the fixed Compose hostname and database names, requires the isolated cluster marker, applies changelogs only when all four databases are empty, and validates completed histories on subsequent starts. It rejects mixed or unexpected histories; if an initial bootstrap was interrupted, inspect the disposable environment rather than using it against existing databases. These safeguards do not establish safety for production migrations.
+
+The User, Admin and Consulting changelog classpath paths differ from their former service paths, so existing Liquibase identities and checksums must be reviewed against a restored copy before importing existing data. The test resources retain original changelog snapshots for comparison. JWT compatibility with the former deployment, existing data, Gateway behavior parity, performance and production deployment remain separate verification gates. The default Compose uses test credentials and a self-signed certificate and is not production-ready.

@@ -13,7 +13,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "24"
-      - run: ./mvnw -pl user-service,consulting-service,gateway-service -am test
+      - run: ./mvnw test
 
   assessment:
     runs-on: ubuntu-latest

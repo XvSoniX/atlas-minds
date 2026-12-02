@@ -1,0 +1,74 @@
+databaseChangeLog:
+  - changeSet:
+      id: 007-create-clinical-reports
+      author: atlasminds
+      changes:
+        - createTable:
+            tableName: clinical_reports
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_clinical_reports
+                    nullable: false
+              - column:
+                  name: org_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_clinical_reports_org
+                    references: organizations(id)
+              - column:
+                  name: examinee_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_clinical_reports_examinee
+                    references: examinee_profiles(id)
+              - column:
+                  name: assessment_session_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uk_clinical_reports_session_id
+              - column:
+                  name: deterministic_payload_json
+                  type: jsonb
+                  constraints:
+                    nullable: false
+              - column:
+                  name: clinician_notes
+                  type: ${text.type}
+              - column:
+                  name: edited_narrative
+                  type: ${text.type}
+              - column:
+                  name: status
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: signed_by_user_id
+                  type: uuid
+              - column:
+                  name: signed_at
+                  type: timestamp(6) with time zone
+              - column:
+                  name: created_at
+                  type: timestamp(6) with time zone
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamp(6) with time zone
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: clinical_reports
+            indexName: idx_clinical_reports_status
+            columns:
+              - column:
+                  name: status

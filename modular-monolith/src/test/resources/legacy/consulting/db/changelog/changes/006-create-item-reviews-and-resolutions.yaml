@@ -1,0 +1,154 @@
+databaseChangeLog:
+  - changeSet:
+      id: 006-create-item-reviews-and-resolutions
+      author: atlasminds
+      changes:
+        - createTable:
+            tableName: item_reviews
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_item_reviews
+                    nullable: false
+              - column:
+                  name: org_id
+                  type: uuid
+              - column:
+                  name: reviewer_user_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: kind
+                  type: varchar(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: target_id
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: target_version
+                  type: varchar(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: status
+                  type: varchar(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: payload_json
+                  type: jsonb
+                  constraints:
+                    nullable: false
+              - column:
+                  name: revision
+                  type: integer
+                  defaultValueNumeric: 1
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamp(6) with time zone
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            tableName: item_reviews
+            columnNames: reviewer_user_id, kind, target_id, target_version
+            constraintName: uk_item_reviews_target
+        - createIndex:
+            tableName: item_reviews
+            indexName: idx_item_reviews_status
+            columns:
+              - column:
+                  name: status
+        - createTable:
+            tableName: item_review_history
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_item_review_history
+                    nullable: false
+              - column:
+                  name: review_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_review_history_review
+                    references: item_reviews(id)
+              - column:
+                  name: revision
+                  type: integer
+                  constraints:
+                    nullable: false
+              - column:
+                  name: status
+                  type: varchar(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: payload_json
+                  type: jsonb
+                  constraints:
+                    nullable: false
+              - column:
+                  name: changed_at
+                  type: timestamp(6) with time zone
+                  constraints:
+                    nullable: false
+        - createTable:
+            tableName: review_resolutions
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_review_resolutions
+                    nullable: false
+              - column:
+                  name: target_id
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: target_version
+                  type: varchar(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: analyst_user_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+              - column:
+                  name: action
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: reason
+                  type: ${text.type}
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamp(6) with time zone
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: review_resolutions
+            indexName: idx_resolutions_target
+            columns:
+              - column:
+                  name: target_id
+              - column:
+                  name: target_version

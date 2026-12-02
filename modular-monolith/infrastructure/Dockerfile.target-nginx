@@ -1,0 +1,4 @@
+FROM nginx:alpine
+RUN apk add --no-cache openssl
+COPY modular-monolith/infrastructure/target-nginx-entrypoint.sh /opt/phase9/entrypoint.sh
+ENTRYPOINT ["/bin/sh", "/opt/phase9/entrypoint.sh"]
