@@ -159,4 +159,47 @@ class ItemReviewServiceTest {
         assertThat(response.action()).isEqualTo(ResolutionAction.READY_FOR_PILOT_REVIEW);
         assertThat(response.analystUserId()).isEqualTo(analystId);
     }
+
+    @Test
+    void saveReviewSubmittedSyncsDecisionToAssessmentServiceAndFiltersQueueByAge() {
+        AssessmentSyncClient syncClient = org.mockito.Mockito.mock(AssessmentSyncClient.class);
+        ItemReviewService syncedService = new ItemReviewService(
+                reviewRepository, historyRepository, resolutionRepository, tenantAccessGuard, syncClient
+        );
+
+        UUID reviewerId = UUID.randomUUID();
+        when(tenantAccessGuard.getCurrentUserId()).thenReturn(reviewerId);
+        when(reviewRepository.findByReviewerUserIdAndKindAndTargetIdAndTargetVersion(
+                reviewerId, ReviewKind.ITEM, "Q-BAND-A-01", "1.0"
+        )).thenReturn(Optional.empty());
+        when(reviewRepository.saveAndFlush(any(ItemReview.class))).thenAnswer(inv -> {
+            ItemReview r = inv.getArgument(0);
+            r.setId(UUID.randomUUID());
+            return r;
+        });
+
+        SaveReviewRequest req = new SaveReviewRequest(
+                UUID.randomUUID(), "1.0", ReviewStatus.SUBMITTED, null, 4, false, false, false,
+                "ACCEPTED", "Approved for 8-12", null,
+                ir.atlasminds.consulting.domain.enums.ReviewDecision.ACCEPTED, 8, 12
+        );
+        syncedService.saveReview(ReviewKind.ITEM, "Q-BAND-A-01", req);
+
+        verify(syncClient).syncQuestionDecision(
+                "Q-BAND-A-01",
+                ir.atlasminds.consulting.domain.enums.ReviewDecision.ACCEPTED,
+                "Approved for 8-12"
+        );
+
+        ItemReview bandA = new ItemReview(UUID.randomUUID(), reviewerId, ReviewKind.ITEM, "Q-BAND-A-01", "1.0",
+                ReviewStatus.SUBMITTED, "{\"decision\":\"ACCEPTED\",\"minAge\":8,\"maxAge\":12,\"notes\":\"ok\"}", 1);
+        ItemReview bandB = new ItemReview(UUID.randomUUID(), reviewerId, ReviewKind.ITEM, "Q-BAND-B-01", "1.0",
+                ReviewStatus.SUBMITTED, "{\"decision\":\"REJECTED\",\"minAge\":12,\"maxAge\":14,\"notes\":\"bad\"}", 1);
+        when(reviewRepository.findAll()).thenReturn(List.of(bandA, bandB));
+
+        List<QueueItemResponse> filtered = syncedService.getReviewQueue(8, 12);
+        assertThat(filtered).hasSize(1);
+        assertThat(filtered.get(0).targetId()).isEqualTo("Q-BAND-A-01");
+        assertThat(filtered.get(0).decision()).isEqualTo("ACCEPTED");
+    }
 }

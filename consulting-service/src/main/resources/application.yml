@@ -66,3 +66,6 @@ atlasminds:
     public-key-path: ${JWT_PUBLIC_KEY_PATH:./auth-service/keys/public.pem}
     issuer: ${JWT_ISSUER:http://localhost:8081}
     audience: ${JWT_AUDIENCE:atlasminds}
+  assessment:
+    base-url: ${ASSESSMENT_SERVICE_URL:http://localhost:8000}
+    internal-token: ${ASSESSMENT_INTERNAL_TOKEN:atlasminds-internal-sync-token}

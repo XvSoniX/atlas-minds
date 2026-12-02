@@ -7,6 +7,21 @@ public record QueueItemResponse(
         Double cvi,
         int totalReviews,
         int validReviews,
-        int criticalCount
+        int criticalCount,
+        String decision,
+        String notes,
+        Integer minAge,
+        Integer maxAge
 ) {
+    public QueueItemResponse(
+            String targetId,
+            String targetVersion,
+            String priority,
+            Double cvi,
+            int totalReviews,
+            int validReviews,
+            int criticalCount
+    ) {
+        this(targetId, targetVersion, priority, cvi, totalReviews, validReviews, criticalCount, null, null, null, null);
+    }
 }

@@ -3,6 +3,8 @@ package ir.atlasminds.consulting.service;
 import ir.atlasminds.consulting.domain.entity.ItemReview;
 import ir.atlasminds.consulting.domain.entity.ItemReviewHistory;
 import ir.atlasminds.consulting.domain.entity.ReviewResolution;
+import ir.atlasminds.consulting.domain.enums.ResolutionAction;
+import ir.atlasminds.consulting.domain.enums.ReviewDecision;
 import ir.atlasminds.consulting.domain.enums.ReviewKind;
 import ir.atlasminds.consulting.domain.enums.ReviewStatus;
 import ir.atlasminds.consulting.dto.ItemReviewResponse;
@@ -16,7 +18,7 @@ import ir.atlasminds.consulting.repository.ItemReviewHistoryRepository;
 import ir.atlasminds.consulting.repository.ItemReviewRepository;
 import ir.atlasminds.consulting.repository.ReviewResolutionRepository;
 import ir.atlasminds.consulting.security.TenantAccessGuard;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -32,14 +34,38 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Service
-@RequiredArgsConstructor
 public class ItemReviewService {
 
     private final ItemReviewRepository reviewRepository;
     private final ItemReviewHistoryRepository historyRepository;
     private final ReviewResolutionRepository resolutionRepository;
     private final TenantAccessGuard tenantAccessGuard;
+    private final AssessmentSyncClient assessmentSyncClient;
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
+
+    public ItemReviewService(
+            ItemReviewRepository reviewRepository,
+            ItemReviewHistoryRepository historyRepository,
+            ReviewResolutionRepository resolutionRepository,
+            TenantAccessGuard tenantAccessGuard
+    ) {
+        this(reviewRepository, historyRepository, resolutionRepository, tenantAccessGuard, null);
+    }
+
+    @Autowired
+    public ItemReviewService(
+            ItemReviewRepository reviewRepository,
+            ItemReviewHistoryRepository historyRepository,
+            ReviewResolutionRepository resolutionRepository,
+            TenantAccessGuard tenantAccessGuard,
+            AssessmentSyncClient assessmentSyncClient
+    ) {
+        this.reviewRepository = reviewRepository;
+        this.historyRepository = historyRepository;
+        this.resolutionRepository = resolutionRepository;
+        this.tenantAccessGuard = tenantAccessGuard;
+        this.assessmentSyncClient = assessmentSyncClient;
+    }
 
     @Transactional
     public ItemReviewResponse saveReview(ReviewKind kind, String targetId, SaveReviewRequest request) {
@@ -93,6 +119,14 @@ public class ItemReviewService {
         );
         historyRepository.saveAndFlush(history);
 
+        ReviewDecision effectiveDecision = resolveDecision(request);
+        if (assessmentSyncClient != null
+                && saved.getStatus() == ReviewStatus.SUBMITTED
+                && kind == ReviewKind.ITEM
+                && effectiveDecision != null) {
+            assessmentSyncClient.syncQuestionDecision(targetId, effectiveDecision, request.notes());
+        }
+
         return ItemReviewResponse.from(saved);
     }
 
@@ -107,6 +141,11 @@ public class ItemReviewService {
 
     @Transactional(readOnly = true)
     public List<QueueItemResponse> getReviewQueue() {
+        return getReviewQueue(null, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<QueueItemResponse> getReviewQueue(Integer minAgeFilter, Integer maxAgeFilter) {
         List<ItemReview> allReviews = reviewRepository.findAll();
         Map<String, List<ItemReview>> grouped = new HashMap<>();
 
@@ -127,6 +166,10 @@ public class ItemReviewService {
             int highRelevance = 0;
             int criticalCount = 0;
             List<Integer> ratings = new ArrayList<>();
+            String latestDecision = null;
+            String latestNotes = null;
+            Integer itemMinAge = null;
+            Integer itemMaxAge = null;
 
             for (ItemReview r : reviews) {
                 try {
@@ -136,7 +179,20 @@ public class ItemReviewService {
                     boolean deleteRec = node.path("deleteRecommended").asBoolean(false);
                     int relevance = node.path("relevance").asInt(0);
 
-                    if (keyIssue || deleteRec) {
+                    if (node.hasNonNull("decision")) {
+                        latestDecision = node.path("decision").asText();
+                    }
+                    if (node.hasNonNull("notes")) {
+                        latestNotes = node.path("notes").asText();
+                    }
+                    if (node.hasNonNull("minAge")) {
+                        itemMinAge = node.path("minAge").asInt();
+                    }
+                    if (node.hasNonNull("maxAge")) {
+                        itemMaxAge = node.path("maxAge").asInt();
+                    }
+
+                    if (keyIssue || deleteRec || "REJECTED".equals(latestDecision) || "NEEDS_REVISION".equals(latestDecision)) {
                         criticalCount++;
                     }
 
@@ -149,6 +205,13 @@ public class ItemReviewService {
                     }
                 } catch (Exception ignored) {
                 }
+            }
+
+            if (minAgeFilter != null && (itemMinAge == null || itemMinAge < minAgeFilter)) {
+                continue;
+            }
+            if (maxAgeFilter != null && (itemMaxAge == null || itemMaxAge > maxAgeFilter)) {
+                continue;
             }
 
             Double cvi = valid > 0 ? (double) highRelevance / valid : null;
@@ -164,7 +227,8 @@ public class ItemReviewService {
                 priority = "UNREVIEWED";
             }
 
-            queue.add(new QueueItemResponse(targetId, targetVersion, priority, cvi, total, valid, criticalCount));
+            queue.add(new QueueItemResponse(targetId, targetVersion, priority, cvi, total, valid, criticalCount,
+                    latestDecision, latestNotes, itemMinAge, itemMaxAge));
         }
 
         // Sort by priority order: CRITICAL -> DISAGREEMENT -> REVIEWED -> UNREVIEWED
@@ -190,7 +254,36 @@ public class ItemReviewService {
         resolution.setAnalystUserId(analystUserId);
 
         ReviewResolution saved = resolutionRepository.saveAndFlush(resolution);
+
+        if (assessmentSyncClient != null) {
+            ReviewDecision mapped = mapResolutionAction(request.action());
+            assessmentSyncClient.syncQuestionDecision(request.targetId(), mapped, request.reason());
+        }
+
         return ResolutionResponse.from(saved);
+    }
+
+    private ReviewDecision resolveDecision(SaveReviewRequest request) {
+        if (request.decision() != null) {
+            return request.decision();
+        }
+        if (request.suggestedAction() != null) {
+            String upper = request.suggestedAction().trim().toUpperCase();
+            if ("ACCEPTED".equals(upper) || "ACCEPT".equals(upper)) return ReviewDecision.ACCEPTED;
+            if ("REJECTED".equals(upper) || "REJECT".equals(upper)) return ReviewDecision.REJECTED;
+            if ("NEEDS_REVISION".equals(upper)) return ReviewDecision.NEEDS_REVISION;
+        }
+        return null;
+    }
+
+    private ReviewDecision mapResolutionAction(ResolutionAction action) {
+        if (action == ResolutionAction.READY_FOR_PILOT_REVIEW) {
+            return ReviewDecision.ACCEPTED;
+        }
+        if (action == ResolutionAction.HOLD) {
+            return ReviewDecision.REJECTED;
+        }
+        return ReviewDecision.NEEDS_REVISION;
     }
 
     private boolean hasDisagreement(List<Integer> ratings) {
@@ -205,6 +298,10 @@ public class ItemReviewService {
             return request.rawPayloadJson();
         }
         Map<String, Object> map = new LinkedHashMap<>();
+        ReviewDecision effectiveDecision = resolveDecision(request);
+        if (effectiveDecision != null) map.put("decision", effectiveDecision.name());
+        if (request.minAge() != null) map.put("minAge", request.minAge());
+        if (request.maxAge() != null) map.put("maxAge", request.maxAge());
         if (request.relevance() != null) map.put("relevance", request.relevance());
         if (request.outOfExpertise() != null) map.put("outOfExpertise", request.outOfExpertise());
         if (request.keyIssue() != null) map.put("keyIssue", request.keyIssue());

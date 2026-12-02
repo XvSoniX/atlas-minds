@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Gavel, CheckCircle2, AlertTriangle, Clock, Send, Flag, Trash2 } from 'lucide-react'
+import { Gavel, CheckCircle2, AlertTriangle, Clock, Send, XCircle, Wrench } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -12,30 +12,70 @@ import {
 import { useDebounce } from '@/hooks'
 import { ApiError } from '@/services/api'
 import { clinicianApi } from '../api/clinician.api'
-import type { ItemReviewResponse } from '../types/clinician.types'
+import type { ItemReviewResponse, ReviewDecision } from '../types/clinician.types'
 
 export interface ItemJudgeCardProps {
   targetId: string
   targetVersion?: string
   questionText?: string
+  diagram?: string | null
   options?: { key: string; text: string }[]
   correctKey?: string
-  onComplete?: () => void
+  minAge?: number
+  maxAge?: number
+  initialDecision?: ReviewDecision | null
+  initialNotes?: string | null
+  onComplete?: (decision: ReviewDecision) => void
 }
+
+const DECISION_OPTIONS: {
+  value: ReviewDecision
+  label: string
+  description: string
+  activeClass: string
+  icon: typeof CheckCircle2
+}[] = [
+  {
+    value: 'ACCEPTED',
+    label: 'تأیید نهایی (Accept)',
+    description: 'سؤال استاندارد است و مستقیماً در آزمون دانش‌آموزان فعال می‌شود.',
+    activeClass:
+      'border-emerald-500 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-bold shadow-xs',
+    icon: CheckCircle2,
+  },
+  {
+    value: 'NEEDS_REVISION',
+    label: 'نیازمند اصلاح (Needs Revision)',
+    description: 'سؤال غیرفعال می‌ماند تا ایراد مطرح‌شده در کامنت اصلاح شود.',
+    activeClass:
+      'border-amber-500 bg-amber-500/10 text-amber-700 dark:text-amber-300 font-bold shadow-xs',
+    icon: Wrench,
+  },
+  {
+    value: 'REJECTED',
+    label: 'رد سؤال (Reject)',
+    description: 'سؤال نامناسب است، بایگانی می‌شود و در آزمون استفاده نخواهد شد.',
+    activeClass:
+      'border-destructive bg-destructive/10 text-destructive font-bold shadow-xs',
+    icon: XCircle,
+  },
+]
 
 export function ItemJudgeCard({
   targetId,
   targetVersion = '1.0',
   questionText,
+  diagram,
   options = [],
   correctKey,
+  minAge,
+  maxAge,
+  initialDecision = 'ACCEPTED',
+  initialNotes = '',
   onComplete,
 }: ItemJudgeCardProps) {
-  const [relevance, setRelevance] = useState<number>(4)
-  const [outOfExpertise, setOutOfExpertise] = useState<boolean>(false)
-  const [keyIssue, setKeyIssue] = useState<boolean>(false)
-  const [deleteRecommended, setDeleteRecommended] = useState<boolean>(false)
-  const [notes, setNotes] = useState<string>('')
+  const [decision, setDecision] = useState<ReviewDecision>(initialDecision ?? 'ACCEPTED')
+  const [notes, setNotes] = useState<string>(initialNotes ?? '')
   const [revision, setRevision] = useState<number>(0)
   const [status, setStatus] = useState<'DRAFT' | 'SUBMITTED'>('DRAFT')
 
@@ -43,10 +83,8 @@ export function ItemJudgeCard({
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
-  // Debounced auto-save payload (1.1 seconds debounce per SKILL.md)
   const debouncedNotes = useDebounce(notes, 1100)
 
-  // Auto-save draft effect
   useEffect(() => {
     let isCancelled = false
     const autoSaveDraft = async () => {
@@ -56,11 +94,14 @@ export function ItemJudgeCard({
         const response: ItemReviewResponse = await clinicianApi.saveReview('ITEM', targetId, {
           targetVersion,
           status: 'DRAFT',
-          expectedRevision: revision,
-          relevance,
-          outOfExpertise,
-          keyIssue,
-          deleteRecommended,
+          expectedRevision: revision > 0 ? revision : undefined,
+          decision,
+          minAge,
+          maxAge,
+          suggestedAction: decision,
+          keyIssue: decision === 'NEEDS_REVISION',
+          deleteRecommended: decision === 'REJECTED',
+          relevance: decision === 'ACCEPTED' ? 4 : decision === 'NEEDS_REVISION' ? 2 : 1,
           notes: debouncedNotes,
         })
         if (!isCancelled) {
@@ -79,43 +120,41 @@ export function ItemJudgeCard({
       }
     }
 
-    if (debouncedNotes !== '') {
+    if (debouncedNotes.trim() !== '') {
       void autoSaveDraft()
     }
 
     return () => {
       isCancelled = true
     }
-  }, [
-    debouncedNotes,
-    relevance,
-    outOfExpertise,
-    keyIssue,
-    deleteRecommended,
-    targetId,
-    targetVersion,
-    revision,
-    status,
-  ])
+  }, [debouncedNotes, decision, targetId, targetVersion, minAge, maxAge, revision, status])
 
   const handleFinalSubmit = async () => {
+    if ((decision === 'REJECTED' || decision === 'NEEDS_REVISION') && notes.trim() === '') {
+      setErrorMsg('لطفاً برای گزینه «نیازمند اصلاح» یا «رد سؤال»، علت و ایراد سؤال را در باکس کامنت بنویسید.')
+      return
+    }
+
     setIsSaving(true)
     setErrorMsg(null)
     try {
       const response = await clinicianApi.saveReview('ITEM', targetId, {
         targetVersion,
         status: 'SUBMITTED',
-        expectedRevision: revision,
-        relevance,
-        outOfExpertise,
-        keyIssue,
-        deleteRecommended,
-        notes,
+        expectedRevision: revision > 0 ? revision : undefined,
+        decision,
+        minAge,
+        maxAge,
+        suggestedAction: decision,
+        keyIssue: decision === 'NEEDS_REVISION',
+        deleteRecommended: decision === 'REJECTED',
+        relevance: decision === 'ACCEPTED' ? 4 : decision === 'NEEDS_REVISION' ? 2 : 1,
+        notes: notes.trim(),
       })
       setRevision(response.revision)
       setStatus('SUBMITTED')
       setLastSavedAt(new Date())
-      onComplete?.()
+      onComplete?.(decision)
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         setErrorMsg('خطای ۴۰۹: تعارض هم‌زمانی در ثبت نهایی رأی داوری.')
@@ -139,11 +178,17 @@ export function ItemJudgeCard({
             </span>
             <div>
               <CardTitle className="text-base font-bold text-foreground">
-                میزکار داوری و اعتبارسنجی سؤال (Item Review)
+                داوری سه‌حالته سؤال (Item Review)
               </CardTitle>
               <CardDescription className="text-xs">
-                شناسه گویه: {targetId} • نسخه: {targetVersion} • شماره تجدیدنظر:{' '}
-                <span className="font-mono text-brand font-bold">{revision}</span>
+                کد سؤال: <span className="font-mono font-semibold">{targetId}</span>
+                {minAge !== undefined && maxAge !== undefined && (
+                  <>
+                    {' '}
+                    • رده سنی: <span className="font-semibold text-brand">{minAge} تا {maxAge} سال</span>
+                  </>
+                )}{' '}
+                • شماره تجدیدنظر: <span className="font-mono text-brand font-bold">{revision}</span>
               </CardDescription>
             </div>
           </div>
@@ -152,12 +197,12 @@ export function ItemJudgeCard({
             {isSaving ? (
               <span className="flex items-center gap-1 text-[11px] text-muted-foreground animate-pulse">
                 <Clock className="size-3" />
-                <span>در حال ذخیره پیش‌نویس...</span>
+                <span>در حال ذخیره...</span>
               </span>
             ) : lastSavedAt ? (
               <span className="flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400">
                 <CheckCircle2 className="size-3" />
-                <span>ذخیره خودکار پیش‌نویس</span>
+                <span>ذخیره شد</span>
               </span>
             ) : null}
 
@@ -168,7 +213,7 @@ export function ItemJudgeCard({
                   : 'bg-brand-subtle text-brand'
               }`}
             >
-              {status === 'SUBMITTED' ? 'ثبت قطعی‌شده' : 'پیش‌نویس'}
+              {status === 'SUBMITTED' ? 'ثبت قطعی و همگام‌سازی شده' : 'در حال بررسی'}
             </span>
           </div>
         </div>
@@ -185,8 +230,13 @@ export function ItemJudgeCard({
         {/* Question Content Display */}
         <div className="rounded-2xl border border-border-subtle bg-surface-subtle p-4 space-y-3">
           <p className="text-xs font-bold text-foreground leading-relaxed">
-            {questionText ?? `داوری هدف ${targetId}`}
+            {questionText ?? `داوری سؤال ${targetId}`}
           </p>
+          {diagram && (
+            <pre className="whitespace-pre-wrap rounded-xl border border-border-subtle bg-card p-3 font-mono text-[11px] text-foreground">
+              {diagram}
+            </pre>
+          )}
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs">
             {options.map((opt) => (
               <div
@@ -199,91 +249,63 @@ export function ItemJudgeCard({
               >
                 <span className="font-bold ml-1.5">{opt.key}:</span>
                 <span>{opt.text}</span>
-                {opt.key === correctKey && (
-                  <span className="mr-2 text-[10px] text-emerald-600">(کلید صحیح)</span>
-                )}
               </div>
             ))}
           </div>
         </div>
 
-        {/* CVI Rating (Content Validity Index) */}
+        {/* 3-State Review Decision */}
         <div className="space-y-2">
           <label className="text-xs font-semibold text-foreground">
-            میزان ارتباط با شایستگی محاسباتی (CVI Relevance: ۱ تا ۴):
+            نتیجه داوری مشاور (فقط سؤالات «تأیید نهایی» وارد آزمون می‌شوند):
           </label>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {[
-              { val: 1, label: '۱ - کاملاً غیرمرتبط' },
-              { val: 2, label: '۲ - نیازمند بازنگری جدی' },
-              { val: 3, label: '۳ - مرتبط با اصلاحات جزئی' },
-              { val: 4, label: '۴ - کاملاً مرتبط و استاندارد' },
-            ].map((item) => (
-              <button
-                key={item.val}
-                type="button"
-                onClick={() => setRelevance(item.val)}
-                className={`rounded-xl border p-2.5 text-xs text-center transition-all cursor-pointer ${
-                  relevance === item.val
-                    ? 'border-brand bg-brand text-brand-foreground font-bold shadow-xs'
-                    : 'border-border-subtle bg-surface-subtle text-foreground hover:border-brand/40'
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {DECISION_OPTIONS.map((opt) => {
+              const Icon = opt.icon
+              const isSelected = decision === opt.value
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => {
+                    setDecision(opt.value)
+                    if (status === 'SUBMITTED') setStatus('DRAFT')
+                  }}
+                  className={`flex flex-col items-start gap-1.5 rounded-2xl border p-3.5 text-start text-xs transition-all cursor-pointer ${
+                    isSelected
+                      ? opt.activeClass
+                      : 'border-border-subtle bg-surface-subtle text-foreground hover:border-brand/40'
+                  }`}
+                >
+                  <span className="flex items-center gap-1.5">
+                    <Icon className="size-4 shrink-0" />
+                    <span>{opt.label}</span>
+                  </span>
+                  <span className="text-[11px] font-normal opacity-85 leading-relaxed">
+                    {opt.description}
+                  </span>
+                </button>
+              )
+            })}
           </div>
         </div>
 
-        {/* Critical Flags / Expert Flags */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <label className="flex items-center gap-2 rounded-2xl border border-border-subtle bg-card p-3 text-xs cursor-pointer hover:bg-surface-subtle/50">
-            <input
-              type="checkbox"
-              checked={outOfExpertise}
-              onChange={(e) => setOutOfExpertise(e.target.checked)}
-              className="size-4 accent-brand rounded cursor-pointer"
-            />
-            <span className="text-muted-foreground">خارج از تخصص من (حذف از مخرج CVI)</span>
-          </label>
-
-          <label className="flex items-center gap-2 rounded-2xl border border-amber-500/20 bg-amber-500/5 p-3 text-xs cursor-pointer hover:bg-amber-500/10">
-            <input
-              type="checkbox"
-              checked={keyIssue}
-              onChange={(e) => setKeyIssue(e.target.checked)}
-              className="size-4 accent-amber-600 rounded cursor-pointer"
-            />
-            <span className="text-amber-700 dark:text-amber-300 flex items-center gap-1">
-              <Flag className="size-3.5" />
-              <span>ابهام یا اشکال در کلید سؤال</span>
-            </span>
-          </label>
-
-          <label className="flex items-center gap-2 rounded-2xl border border-destructive/20 bg-destructive/5 p-3 text-xs cursor-pointer hover:bg-destructive/10">
-            <input
-              type="checkbox"
-              checked={deleteRecommended}
-              onChange={(e) => setDeleteRecommended(e.target.checked)}
-              className="size-4 accent-destructive rounded cursor-pointer"
-            />
-            <span className="text-destructive flex items-center gap-1">
-              <Trash2 className="size-3.5" />
-              <span>پیشنهاد حذف قطعی گویه</span>
-            </span>
-          </label>
-        </div>
-
-        {/* Notes / Suggestions */}
+        {/* Clinician Comment Box */}
         <div className="space-y-1.5">
           <label className="text-xs font-semibold text-foreground">
-            یادداشت تخصصی داور (ذخیره خودکار با وقفه ۱.۱ ثانیه):
+            کامنت مشاور درباره ایراد یا نکته سؤال
+            {(decision === 'REJECTED' || decision === 'NEEDS_REVISION') && (
+              <span className="text-destructive mr-1">* (الزامی برای رد یا اصلاح)</span>
+            )}
           </label>
           <textarea
             rows={3}
-            placeholder="نکات بالینی، پیشنهاد اصلاح متن یا بازنگری باند سنی..."
+            placeholder="اگر سؤال ایراد نگارشی، ابهام علمی، تناسب نداشتن با رده سنی یا مشکل در گزینه‌ها دارد اینجا بنویسید..."
             value={notes}
-            onChange={(e) => setNotes(e.target.value)}
+            onChange={(e) => {
+              setNotes(e.target.value)
+              if (status === 'SUBMITTED') setStatus('DRAFT')
+            }}
             className="w-full rounded-2xl border border-border-subtle bg-surface-subtle p-3 text-xs text-foreground focus:border-brand focus:outline-none"
           />
         </div>
@@ -292,18 +314,18 @@ export function ItemJudgeCard({
       <CardFooter className="flex items-center justify-between border-t border-border-subtle bg-surface-subtle/40 px-6 py-4">
         <span className="text-xs text-muted-foreground">
           {status === 'SUBMITTED'
-            ? 'رأی شما به صورت رسمی ثبت گردیده است'
-            : 'پیش‌نویس خودکار ذخیره می‌شود'}
+            ? 'وضعیت سؤال با سرویس آزمون همگام‌سازی شد.'
+            : 'با ثبت نهایی، وضعیت سؤال فوراً در موتور آزمون اعمال می‌شود.'}
         </span>
 
         <Button
           type="button"
           onClick={handleFinalSubmit}
-          disabled={isSaving || status === 'SUBMITTED'}
+          disabled={isSaving}
           className="rounded-xl shadow-sm shadow-brand/20"
         >
           <Send className="size-3.5" />
-          <span>ثبت قطعی رأی داوری</span>
+          <span>{status === 'SUBMITTED' ? 'به‌روزرسانی رأی داوری' : 'ثبت نهایی و اعمال در آزمون'}</span>
         </Button>
       </CardFooter>
     </Card>

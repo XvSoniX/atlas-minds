@@ -279,6 +279,8 @@ services:
     environment:
       CONSULTING_SERVICE_PORT: "${CONSULTING_SERVICE_PORT:-8084}"
       EUREKA_SERVER_URL: http://${EUREKA_USERNAME:-root}:${EUREKA_PASSWORD:?Set EUREKA_PASSWORD}@discovery-service:${DISCOVERY_PORT:-8761}/eureka/
+      ASSESSMENT_SERVICE_URL: http://assessment-service:8000
+      ASSESSMENT_INTERNAL_TOKEN: ${ASSESSMENT_INTERNAL_TOKEN:-atlasminds-internal-sync-token}
       LOGGING_FILE_NAME: ""
     ports:
       - "127.0.0.1:${CONSULTING_SERVICE_PORT:-8084}:${CONSULTING_SERVICE_PORT:-8084}"

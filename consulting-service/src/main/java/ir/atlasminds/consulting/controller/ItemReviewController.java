@@ -48,8 +48,14 @@ public class ItemReviewController {
     }
 
     @GetMapping("/reviews/queue")
-    public List<QueueItemResponse> getReviewQueue() {
-        return reviewService.getReviewQueue();
+    public List<QueueItemResponse> getReviewQueue(
+            @RequestParam(required = false) Integer minAge,
+            @RequestParam(required = false) Integer maxAge
+    ) {
+        if (minAge == null && maxAge == null) {
+            return reviewService.getReviewQueue();
+        }
+        return reviewService.getReviewQueue(minAge, maxAge);
     }
 
     @PostMapping("/resolutions")

@@ -7,11 +7,16 @@ export type ReviewKind = 'ITEM' | 'DIMENSION_RUBRIC' | 'ASSESSMENT_PROFILE' | st
 
 export type ReviewStatus = 'DRAFT' | 'SUBMITTED' | string
 
+export type ReviewDecision = 'ACCEPTED' | 'REJECTED' | 'NEEDS_REVISION'
+
 export interface SaveReviewRequest {
   orgId?: string
   targetVersion: string
   status: ReviewStatus
   expectedRevision?: number
+  decision?: ReviewDecision
+  minAge?: number
+  maxAge?: number
   relevance?: number // 1 to 4 (CVI relevance rating)
   outOfExpertise?: boolean
   keyIssue?: boolean
@@ -48,6 +53,10 @@ export interface QueueItemResponse {
   totalReviews: number
   validReviews: number
   criticalCount: number
+  decision?: ReviewDecision | null
+  notes?: string | null
+  minAge?: number | null
+  maxAge?: number | null
 }
 
 export interface OrgExaminee {

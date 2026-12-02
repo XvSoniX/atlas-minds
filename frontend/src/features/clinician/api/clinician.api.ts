@@ -50,10 +50,11 @@ export const clinicianApi = {
   /**
    * Fetch item review queues categorized by priority (CRITICAL, DISAGREEMENT, etc.).
    */
-  async getReviewQueue(): Promise<QueueItemResponse[]> {
+  async getReviewQueue(params?: { minAge?: number; maxAge?: number }): Promise<QueueItemResponse[]> {
     return apiRequest<QueueItemResponse[]>(apiClient, {
       method: 'GET',
       url: `${CONSULTING_BASE}/reviews/queue`,
+      params,
     })
   },
 
