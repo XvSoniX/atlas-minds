@@ -10,3 +10,5 @@ scrape_configs:
           - gateway-service:8080
           - auth-service:8081
           - admin-service:8083
+          - user-service:8082
+          - consulting-service:8084

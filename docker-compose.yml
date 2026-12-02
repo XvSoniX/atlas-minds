@@ -2,12 +2,10 @@ services:
   nginx:
     build:
       context: ./infrastructure/nginx
-    image: atlasminds-nginx
+    image: nextminds-nginx
     restart: unless-stopped
     depends_on:
       gateway-service:
-        condition: service_healthy
-      frontend:
         condition: service_healthy
     environment:
       GATEWAY_PORT: "${GATEWAY_PORT:-8080}"
@@ -19,12 +17,8 @@ services:
       NGINX_CLIENT_MAX_BODY_SIZE: ${NGINX_CLIENT_MAX_BODY_SIZE:-0}
     ports:
       - "${NGINX_HTTP_PORT:-80}:80"
-      - "${NGINX_HTTPS_PORT:-443}:443"
-    volumes:
-      - ${NGINX_TLS_DIR:-./deploy/certs}:/etc/nginx/certs:ro
-    mem_limit: 64m
     networks:
-      - atlasminds
+      - nextminds
 
   discovery-service:
     build:
@@ -32,7 +26,8 @@ services:
       args:
         SERVICE: discovery-service
         PORT: "${DISCOVERY_PORT:-8761}"
-    image: atlasminds-discovery
+    image: nextminds-discovery
+    pull_policy: build
     environment:
       EUREKA_HOSTNAME: discovery-service
       EUREKA_USERNAME: ${EUREKA_USERNAME:-root}
@@ -46,9 +41,8 @@ services:
       timeout: 5s
       retries: 5
       start_period: 60s
-    mem_limit: 280m
     networks:
-      - atlasminds
+      - nextminds
 
   gateway-service:
     build:
@@ -56,9 +50,12 @@ services:
       args:
         SERVICE: gateway-service
         PORT: "${GATEWAY_PORT:-8080}"
-    image: atlasminds-gateway
+    image: nextminds-gateway
+    pull_policy: build
     depends_on:
       discovery-service:
+        condition: service_healthy
+      auth-service:
         condition: service_healthy
     environment:
       GATEWAY_PORT: "${GATEWAY_PORT:-8080}"
@@ -67,41 +64,39 @@ services:
       EUREKA_SERVER_URL: http://${EUREKA_USERNAME:-root}:${EUREKA_PASSWORD:?Set EUREKA_PASSWORD}@discovery-service:${DISCOVERY_PORT:-8761}/eureka/
       JWT_PUBLIC_KEY_PATH: /run/secrets/public.pem
       JWT_ISSUER: ${JWT_ISSUER:-http://localhost:8081}
-      JWT_AUDIENCE: ${JWT_AUDIENCE:-atlasminds}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-nextminds}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
       LOGGING_FILE_NAME: ""
     ports:
       - "127.0.0.1:${GATEWAY_PORT:-8080}:${GATEWAY_PORT:-8080}"
     volumes:
-      - "${JWT_PUBLIC_KEY_FILE:-./auth-service/keys/public.pem}:/run/secrets/public.pem:ro"
+      - "${JWT_PUBLIC_KEY_FILE:-./gateway-service/keys/public.pem}:/run/secrets/public.pem:ro"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:${GATEWAY_PORT:-8080}/actuator/health"]
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 60s
-    mem_limit: 320m
     networks:
-      - atlasminds
+      - nextminds
 
   auth-db:
     image: postgres:16
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${AUTH_DB_NAME:-atlasminds_auth}
-      POSTGRES_USER: ${AUTH_DB_USERNAME:-atlasminds}
+      POSTGRES_DB: ${AUTH_DB_NAME:-nextminds_auth}
+      POSTGRES_USER: ${AUTH_DB_USERNAME:-nextminds}
       POSTGRES_PASSWORD: ${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD}
     volumes:
-      - atlasminds-auth-db:/var/lib/postgresql/data
+      - nextminds-auth-db:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 20s
-    mem_limit: 192m
     networks:
-      - atlasminds
+      - nextminds
 
   auth-service:
     build:
@@ -109,7 +104,8 @@ services:
       args:
         SERVICE: auth-service
         PORT: "${AUTH_SERVICE_PORT:-8081}"
-    image: atlasminds-auth
+    image: nextminds-auth
+    pull_policy: build
     restart: unless-stopped
     stop_grace_period: 30s
     depends_on:
@@ -124,15 +120,15 @@ services:
       EUREKA_SERVER_URL: http://${EUREKA_USERNAME:-root}:${EUREKA_PASSWORD:?Set EUREKA_PASSWORD}@discovery-service:${DISCOVERY_PORT:-8761}/eureka/
       AUTH_DB_HOST: auth-db
       AUTH_DB_PORT: "5432"
-      AUTH_DB_NAME: ${AUTH_DB_NAME:-atlasminds_auth}
-      AUTH_DB_USERNAME: ${AUTH_DB_USERNAME:-atlasminds}
+      AUTH_DB_NAME: ${AUTH_DB_NAME:-nextminds_auth}
+      AUTH_DB_USERNAME: ${AUTH_DB_USERNAME:-nextminds}
       AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD}
       AUTH_DB_SCHEMA: ${AUTH_DB_SCHEMA:-public}
       JWT_PRIVATE_KEY_PATH: /run/secrets/private.pem
       JWT_ISSUER: ${JWT_ISSUER:-http://localhost:8081}
-      JWT_AUDIENCE: ${JWT_AUDIENCE:-atlasminds}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-nextminds}
       JWT_ACCESS_TOKEN_TTL: ${JWT_ACCESS_TOKEN_TTL:-15m}
-      JWT_KEY_ID: ${JWT_KEY_ID:-atlasminds-auth-rs256-1}
+      JWT_KEY_ID: ${JWT_KEY_ID:-nextminds-auth-rs256-1}
       REFRESH_TOKEN_TTL: ${REFRESH_TOKEN_TTL:-24h}
       PASSWORD_RESET_TTL: ${PASSWORD_RESET_TTL:-30m}
       PASSWORD_RESET_RATE_LIMIT: ${PASSWORD_RESET_RATE_LIMIT:-5}
@@ -141,35 +137,33 @@ services:
     ports:
       - "127.0.0.1:${AUTH_SERVICE_PORT:-8081}:${AUTH_SERVICE_PORT:-8081}"
     volumes:
-      - "${JWT_PRIVATE_KEY_FILE:-./auth-service/keys/private.pem}:/run/secrets/private.pem:ro"
+      - "${JWT_PRIVATE_KEY_FILE:-./gateway-service/keys/private.pem}:/run/secrets/private.pem:ro"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:${AUTH_SERVICE_PORT:-8081}/actuator/health"]
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 90s
-    mem_limit: 320m
     networks:
-      - atlasminds
+      - nextminds
 
   user-db:
     image: postgres:16
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${USER_DB_NAME:-atlasminds_user}
-      POSTGRES_USER: ${USER_DB_USERNAME:-atlasminds}
+      POSTGRES_DB: ${USER_DB_NAME:-nextminds_user}
+      POSTGRES_USER: ${USER_DB_USERNAME:-nextminds}
       POSTGRES_PASSWORD: ${USER_DB_PASSWORD:?Set USER_DB_PASSWORD}
     volumes:
-      - atlasminds-user-db:/var/lib/postgresql/data
+      - nextminds-user-db:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 20s
-    mem_limit: 192m
     networks:
-      - atlasminds
+      - nextminds
 
   user-service:
     build:
@@ -177,7 +171,8 @@ services:
       args:
         SERVICE: user-service
         PORT: "${USER_SERVICE_PORT:-8082}"
-    image: atlasminds-user
+    image: nextminds-user
+    pull_policy: build
     restart: unless-stopped
     stop_grace_period: 30s
     depends_on:
@@ -192,46 +187,39 @@ services:
       EUREKA_SERVER_URL: http://${EUREKA_USERNAME:-root}:${EUREKA_PASSWORD:?Set EUREKA_PASSWORD}@discovery-service:${DISCOVERY_PORT:-8761}/eureka/
       USER_DB_HOST: user-db
       USER_DB_PORT: "5432"
-      USER_DB_NAME: ${USER_DB_NAME:-atlasminds_user}
-      USER_DB_USERNAME: ${USER_DB_USERNAME:-atlasminds}
+      USER_DB_NAME: ${USER_DB_NAME:-nextminds_user}
+      USER_DB_USERNAME: ${USER_DB_USERNAME:-nextminds}
       USER_DB_PASSWORD: ${USER_DB_PASSWORD:?Set USER_DB_PASSWORD}
       USER_DB_SCHEMA: ${USER_DB_SCHEMA:-public}
-      JWT_PUBLIC_KEY_PATH: /run/secrets/public.pem
-      JWT_ISSUER: ${JWT_ISSUER:-http://localhost:8081}
-      JWT_AUDIENCE: ${JWT_AUDIENCE:-atlasminds}
       LOGGING_FILE_NAME: ""
     ports:
       - "127.0.0.1:${USER_SERVICE_PORT:-8082}:${USER_SERVICE_PORT:-8082}"
-    volumes:
-      - "${JWT_PUBLIC_KEY_FILE:-./auth-service/keys/public.pem}:/run/secrets/public.pem:ro"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:${USER_SERVICE_PORT:-8082}/actuator/health"]
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 90s
-    mem_limit: 320m
     networks:
-      - atlasminds
+      - nextminds
 
   admin-db:
     image: postgres:16
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${ADMIN_DB_NAME:-atlasminds_admin}
-      POSTGRES_USER: ${ADMIN_DB_USERNAME:-atlasminds}
+      POSTGRES_DB: ${ADMIN_DB_NAME:-nextminds_admin}
+      POSTGRES_USER: ${ADMIN_DB_USERNAME:-nextminds}
       POSTGRES_PASSWORD: ${ADMIN_DB_PASSWORD:?Set ADMIN_DB_PASSWORD}
     volumes:
-      - atlasminds-admin-db:/var/lib/postgresql/data
+      - nextminds-admin-db:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 20s
-    mem_limit: 192m
     networks:
-      - atlasminds
+      - nextminds
 
   admin-service:
     build:
@@ -239,7 +227,8 @@ services:
       args:
         SERVICE: admin-service
         PORT: "${ADMIN_SERVICE_PORT:-8083}"
-    image: atlasminds-admin
+    image: nextminds-admin
+    pull_policy: build
     restart: unless-stopped
     stop_grace_period: 30s
     depends_on:
@@ -254,46 +243,26 @@ services:
       EUREKA_SERVER_URL: http://${EUREKA_USERNAME:-root}:${EUREKA_PASSWORD:?Set EUREKA_PASSWORD}@discovery-service:${DISCOVERY_PORT:-8761}/eureka/
       ADMIN_DB_HOST: admin-db
       ADMIN_DB_PORT: "5432"
-      ADMIN_DB_NAME: ${ADMIN_DB_NAME:-atlasminds_admin}
-      ADMIN_DB_USERNAME: ${ADMIN_DB_USERNAME:-atlasminds}
+      ADMIN_DB_NAME: ${ADMIN_DB_NAME:-nextminds_admin}
+      ADMIN_DB_USERNAME: ${ADMIN_DB_USERNAME:-nextminds}
       ADMIN_DB_PASSWORD: ${ADMIN_DB_PASSWORD:?Set ADMIN_DB_PASSWORD}
       ADMIN_DB_SCHEMA: ${ADMIN_DB_SCHEMA:-public}
       JWT_PUBLIC_KEY_PATH: /run/secrets/public.pem
       JWT_ISSUER: ${JWT_ISSUER:-http://localhost:8081}
-      JWT_AUDIENCE: ${JWT_AUDIENCE:-atlasminds}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-nextminds}
       LOGGING_FILE_NAME: ""
     ports:
       - "127.0.0.1:${ADMIN_SERVICE_PORT:-8083}:${ADMIN_SERVICE_PORT:-8083}"
     volumes:
-      - "${JWT_PUBLIC_KEY_FILE:-./auth-service/keys/public.pem}:/run/secrets/public.pem:ro"
+      - "${JWT_PUBLIC_KEY_FILE:-./gateway-service/keys/public.pem}:/run/secrets/public.pem:ro"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:${ADMIN_SERVICE_PORT:-8083}/actuator/health"]
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 90s
-    mem_limit: 320m
     networks:
-      - atlasminds
-
-  consulting-db:
-    image: postgres:16
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: ${CONSULTING_DB_NAME:-atlasminds_consulting}
-      POSTGRES_USER: ${CONSULTING_DB_USERNAME:-atlasminds}
-      POSTGRES_PASSWORD: ${CONSULTING_DB_PASSWORD:?Set CONSULTING_DB_PASSWORD}
-    volumes:
-      - atlasminds-consulting-db:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 20s
-    mem_limit: 192m
-    networks:
-      - atlasminds
+      - nextminds
 
   consulting-service:
     build:
@@ -301,66 +270,51 @@ services:
       args:
         SERVICE: consulting-service
         PORT: "${CONSULTING_SERVICE_PORT:-8084}"
-    image: atlasminds-consulting
+    image: nextminds-consulting
+    pull_policy: build
     restart: unless-stopped
-    stop_grace_period: 30s
     depends_on:
       discovery-service:
         condition: service_healthy
-      consulting-db:
-        condition: service_healthy
     environment:
       CONSULTING_SERVICE_PORT: "${CONSULTING_SERVICE_PORT:-8084}"
-      SERVER_SHUTDOWN: graceful
-      SPRING_LIFECYCLE_TIMEOUT_PER_SHUTDOWN_PHASE: 20s
       EUREKA_SERVER_URL: http://${EUREKA_USERNAME:-root}:${EUREKA_PASSWORD:?Set EUREKA_PASSWORD}@discovery-service:${DISCOVERY_PORT:-8761}/eureka/
-      CONSULTING_DB_HOST: consulting-db
-      CONSULTING_DB_PORT: "5432"
-      CONSULTING_DB_NAME: ${CONSULTING_DB_NAME:-atlasminds_consulting}
-      CONSULTING_DB_USERNAME: ${CONSULTING_DB_USERNAME:-atlasminds}
-      CONSULTING_DB_PASSWORD: ${CONSULTING_DB_PASSWORD:?Set CONSULTING_DB_PASSWORD}
-      CONSULTING_DB_SCHEMA: ${CONSULTING_DB_SCHEMA:-public}
-      JWT_PUBLIC_KEY_PATH: /run/secrets/public.pem
-      JWT_ISSUER: ${JWT_ISSUER:-http://localhost:8081}
-      JWT_AUDIENCE: ${JWT_AUDIENCE:-atlasminds}
       LOGGING_FILE_NAME: ""
     ports:
       - "127.0.0.1:${CONSULTING_SERVICE_PORT:-8084}:${CONSULTING_SERVICE_PORT:-8084}"
-    volumes:
-      - "${JWT_PUBLIC_KEY_FILE:-./auth-service/keys/public.pem}:/run/secrets/public.pem:ro"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:${CONSULTING_SERVICE_PORT:-8084}/actuator/health"]
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 90s
-    mem_limit: 320m
     networks:
-      - atlasminds
+      - nextminds
 
   assessment-db:
     image: postgres:16
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${ASSESSMENT_DB_NAME:-atlasminds_assessment}
-      POSTGRES_USER: ${ASSESSMENT_DB_USERNAME:-atlasminds}
-      POSTGRES_PASSWORD: ${ASSESSMENT_DB_PASSWORD:?Set ASSESSMENT_DB_PASSWORD}
+      POSTGRES_DB: ${ASSESSMENT_DB_NAME:-zango_assessment}
+      POSTGRES_USER: ${ASSESSMENT_DB_USERNAME:-zango}
+      POSTGRES_PASSWORD: ${ASSESSMENT_DB_PASSWORD:-zango}
     volumes:
-      - atlasminds-assessment-db:/var/lib/postgresql/data
+      - nextminds-assessment-db:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 20s
-    mem_limit: 256m
     networks:
-      - atlasminds
+      - nextminds
 
   assessment-service:
     build:
       context: ./assessment-service
-    image: atlasminds-assessment
+      dockerfile: Dockerfile
+    image: nextminds-assessment
+    pull_policy: build
     restart: unless-stopped
     depends_on:
       discovery-service:
@@ -368,66 +322,47 @@ services:
       assessment-db:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgresql+asyncpg://${ASSESSMENT_DB_USERNAME:-atlasminds}:${ASSESSMENT_DB_PASSWORD:?Set ASSESSMENT_DB_PASSWORD}@assessment-db:5432/${ASSESSMENT_DB_NAME:-atlasminds_assessment}
+      APP_ENV: ${ASSESSMENT_APP_ENV:-dev}
+      APP_PORT: "${ASSESSMENT_SERVICE_PORT:-8000}"
+      DATABASE_URL: postgresql+asyncpg://${ASSESSMENT_DB_USERNAME:-zango}:${ASSESSMENT_DB_PASSWORD:-zango}@assessment-db:5432/${ASSESSMENT_DB_NAME:-zango_assessment}
       JWT_PUBLIC_KEY_PATH: /run/secrets/public.pem
       JWT_ISSUER: ${JWT_ISSUER:-http://localhost:8081}
-      JWT_AUDIENCE: ${JWT_AUDIENCE:-atlasminds}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-nextminds}
       EUREKA_ENABLED: "true"
       EUREKA_SERVER_URL: http://${EUREKA_USERNAME:-root}:${EUREKA_PASSWORD:?Set EUREKA_PASSWORD}@discovery-service:${DISCOVERY_PORT:-8761}/eureka/
       EUREKA_APP_NAME: ASSESSMENT-SERVICE
       EUREKA_INSTANCE_HOST: assessment-service
-      EUREKA_INSTANCE_PORT: "8000"
+      EUREKA_INSTANCE_PORT: "${ASSESSMENT_SERVICE_PORT:-8000}"
     ports:
-      - "127.0.0.1:${ASSESSMENT_PORT:-8000}:8000"
+      - "127.0.0.1:${ASSESSMENT_SERVICE_PORT:-8000}:${ASSESSMENT_SERVICE_PORT:-8000}"
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "${ASSESSMENT_SERVICE_PORT:-8000}"]
     volumes:
-      - "${JWT_PUBLIC_KEY_FILE:-./auth-service/keys/public.pem}:/run/secrets/public.pem:ro"
+      - "${JWT_PUBLIC_KEY_FILE:-./gateway-service/keys/public.pem}:/run/secrets/public.pem:ro"
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
-      interval: 15s
-      timeout: 5s
-      retries: 8
-      start_period: 180s
-    mem_limit: 512m
-    networks:
-      - atlasminds
-
-  frontend:
-    build:
-      context: ./frontend
-      args:
-        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api}
-    image: atlasminds-frontend
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/"]
-      interval: 15s
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:${ASSESSMENT_SERVICE_PORT:-8000}/health"]
+      interval: 10s
       timeout: 5s
       retries: 5
-      start_period: 20s
-    mem_limit: 64m
+      start_period: 30s
     networks:
-      - atlasminds
+      - nextminds
 
   prometheus:
-    profiles: ["observability"]
     image: prom/prometheus:latest
     restart: unless-stopped
-    mem_limit: 256m
     volumes:
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
     ports:
       - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
     networks:
-      - atlasminds
+      - nextminds
 
   grafana:
-    profiles: ["observability"]
     image: grafana/grafana:latest
     restart: unless-stopped
-    mem_limit: 256m
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:?Set GRAFANA_ADMIN_USER}
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-change-me}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD}
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_AUTH_ANONYMOUS_ENABLED: "false"
     volumes:
@@ -438,15 +373,15 @@ services:
     depends_on:
       - prometheus
     networks:
-      - atlasminds
+      - nextminds
 
 networks:
-  atlasminds:
-    name: atlasminds
+  nextminds:
+    name: nextminds
 
 volumes:
-  atlasminds-auth-db:
-  atlasminds-user-db:
-  atlasminds-admin-db:
-  atlasminds-consulting-db:
-  atlasminds-assessment-db:
+  nextminds-auth-db:
+  nextminds-user-db:
+  nextminds-admin-db:
+  nextminds-assessment-db:
+    name: assessment-service_zango-assessment-db
