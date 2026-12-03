@@ -1,0 +1,182 @@
+/* ==========================================================================
+   AtlasMind glass system
+   Shared "frosted glass on a violet → blue → turquoise canvas" look used by the
+   landing page, the auth pages and the app shell. Colours are OKLCH and the
+   neutral ones come from the design tokens; only the decorative gradient stops
+   live here.
+   ========================================================================== */
+
+.glass-canvas {
+  min-height: 100vh;
+  --glass-fill: oklch(1 0 0 / 0.45);
+  --glass-fill-strong: oklch(1 0 0 / 0.72);
+  --glass-edge: oklch(1 0 0 / 0.8);
+  --glass-shadow: oklch(0.5 0.2 285 / 0.16);
+  --glass-violet: oklch(0.55 0.22 285);
+  --glass-blue: oklch(0.62 0.19 262);
+  --glass-teal: oklch(0.74 0.13 200);
+
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color: var(--foreground);
+  background:
+    radial-gradient(60rem 34rem at 50% 38%, oklch(0.975 0.02 295 / 0.95), transparent 70%),
+    radial-gradient(36rem 30rem at 0% 0%, oklch(0.9 0.07 305), transparent 65%),
+    radial-gradient(30rem 38rem at 4% 46%, oklch(0.78 0.13 285 / 0.75), transparent 70%),
+    radial-gradient(40rem 26rem at 100% 0%, oklch(0.76 0.12 258 / 0.95), transparent 65%),
+    radial-gradient(34rem 30rem at 100% 34%, oklch(0.86 0.1 205 / 0.85), transparent 70%),
+    radial-gradient(44rem 22rem at 100% 100%, oklch(0.88 0.1 200), transparent 70%),
+    radial-gradient(44rem 22rem at 0% 100%, oklch(0.78 0.11 275 / 0.9), transparent 70%),
+    linear-gradient(135deg, oklch(0.93 0.04 300), oklch(0.9 0.05 262) 55%, oklch(0.92 0.06 215));
+}
+
+.dark .glass-canvas {
+  --glass-fill: oklch(1 0 0 / 0.07);
+  --glass-fill-strong: oklch(1 0 0 / 0.12);
+  --glass-edge: oklch(1 0 0 / 0.18);
+  --glass-shadow: oklch(0 0 0 / 0.35);
+  background:
+    radial-gradient(40rem 30rem at 0% 0%, oklch(0.34 0.13 300), transparent 65%),
+    radial-gradient(40rem 28rem at 100% 0%, oklch(0.32 0.11 262), transparent 65%),
+    radial-gradient(44rem 24rem at 100% 100%, oklch(0.32 0.08 205), transparent 70%),
+    radial-gradient(44rem 24rem at 0% 100%, oklch(0.3 0.1 285), transparent 70%), var(--background);
+}
+
+/* Frosted surface */
+.glass {
+  background: linear-gradient(135deg, var(--glass-fill-strong), var(--glass-fill));
+  border: 1px solid var(--glass-edge);
+  backdrop-filter: blur(18px) saturate(1.2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  box-shadow:
+    0 18px 44px var(--glass-shadow),
+    inset 0 1px 0 oklch(1 0 0 / 0.7);
+}
+
+/* Big decorative glass panels that sit behind the content */
+.glass-shape {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  border: 1px solid var(--glass-edge);
+  background: linear-gradient(140deg, oklch(1 0 0 / 0.6), oklch(1 0 0 / 0.1));
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 24px 60px var(--glass-shadow);
+}
+
+.glass-shape[data-tone='blue'] {
+  background: linear-gradient(140deg, oklch(0.78 0.1 262 / 0.5), oklch(0.9 0.06 230 / 0.12));
+}
+
+.glass-shape[data-shape='top-start'] {
+  width: 28rem;
+  height: 15rem;
+  top: -5.5rem;
+  left: -7rem;
+  border-radius: 7rem 7rem 7rem 3rem;
+  transform: rotate(-14deg);
+}
+.glass-shape[data-shape='top-end'] {
+  width: 27rem;
+  height: 18rem;
+  top: -4rem;
+  right: -5rem;
+  border-radius: 8rem 3rem 3rem 3rem;
+  transform: rotate(-6deg);
+}
+.glass-shape[data-shape='mid-start'] {
+  width: 24rem;
+  height: 9.5rem;
+  top: 25rem;
+  left: -8rem;
+  border-radius: 1.5rem 3.5rem 3.5rem 1.5rem;
+  transform: rotate(8deg);
+}
+@media (max-width: 1024px) {
+  .glass-shape[data-shape='mid-start'] {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  .glass-shape[data-shape='top-start'] {
+    width: 18rem;
+    height: 10rem;
+  }
+  .glass-shape[data-shape='top-end'] {
+    width: 16rem;
+    height: 11rem;
+  }
+}
+
+/* Small helpers for the auth pages and shell */
+.glass-input-focus:focus-visible {
+  outline: none;
+  border-color: var(--ring);
+  box-shadow: 0 0 0 4px oklch(0.6 0.2 285 / 0.18);
+}
+
+.gradient-text {
+  background: linear-gradient(95deg, var(--glass-violet), var(--glass-blue) 55%, var(--glass-teal));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.gradient-button {
+  color: #fff;
+  background: linear-gradient(90deg, var(--glass-violet), var(--glass-blue) 55%, var(--glass-teal));
+  box-shadow: 0 14px 30px oklch(0.55 0.2 275 / 0.35);
+  transition:
+    transform 0.2s,
+    box-shadow 0.2s,
+    filter 0.2s;
+}
+.gradient-button:hover:not(:disabled) {
+  transform: translateY(-2px);
+  filter: saturate(1.1);
+}
+.gradient-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.gradient-button:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gradient-button {
+    transition: none;
+  }
+  .gradient-button:hover:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* ---------- brand ---------- */
+.logo {
+  width: 3rem;
+  height: 3rem;
+  flex: none;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.1rem;
+}
+.brand .logo {
+  width: 3.4rem;
+  height: 3.4rem;
+}
+.brand-text {
+  font-size: 1.85rem;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: oklch(0.26 0.14 280);
+}
+.dark .brand-text {
+  color: var(--foreground);
+}

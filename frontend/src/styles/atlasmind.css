@@ -1,0 +1,122 @@
+/* AtlasMind — Light Glassmorphism · Blue / Purple / Turquoise.
+   Import AFTER tokens/colors.css. Variable names are the shadcn standard set and are defined
+   identically in :root and .dark so verify-tokens.mjs stays green (merge into colors.css if preferred). */
+
+.assessment-page {
+  --background: #f1ecff;
+  --foreground: #241a68;
+  --card: #ffffff;
+  --card-foreground: #241a68;
+  --popover: #ffffff;
+  --popover-foreground: #241a68;
+  --primary: #5a3fd4;              /* 6.7:1 on white */
+  --primary-foreground: #ffffff;
+  --secondary: #ece8ff;
+  --secondary-foreground: #3a2a96;
+  --muted: #e8e6fb;
+  --muted-foreground: #5a5688;     /* 5.6:1 on --background */
+  --accent: #e9e4ff;
+  --accent-foreground: #4527a0;
+  --destructive: #c62f4a;
+  --border: rgb(99 102 241 / 0.16);
+  --input: rgb(99 102 241 / 0.22);
+  --ring: #6d83f2;
+  --radius: 1.75rem;
+
+  --chart-1: #3b6cf5;
+  --chart-2: #7c5cf0;
+  --chart-3: #1fc8c0;
+  --chart-4: #f59e0b;
+  --chart-5: #ec4899;
+
+  --atlas-blue: #3b6cf5;
+  --atlas-purple: #7c5cf0;
+  --atlas-turquoise: #1fc8c0;
+  --glass-bg: rgb(255 255 255 / 0.55);
+  --glass-bg-strong: rgb(255 255 255 / 0.82);
+  --glass-border: rgb(255 255 255 / 0.75);
+  --glass-shadow: 0 10px 40px -8px rgb(59 91 219 / 0.16), 0 1px 0 rgb(255 255 255 / 0.9) inset;
+  --glass-blur: 18px;
+  --atlas-bg-1: #efe6ff;
+  --atlas-bg-2: #dfe6ff;
+  --atlas-bg-3: #b9f0f4;
+}
+
+.dark .assessment-page {
+  --background: #0d1126;
+  --foreground: #eef1ff;
+  --card: #151a35;
+  --card-foreground: #eef1ff;
+  --popover: #151a35;
+  --popover-foreground: #eef1ff;
+  --primary: #8fa8ff;
+  --primary-foreground: #0d1126;
+  --secondary: #1d2347;
+  --secondary-foreground: #dfe4ff;
+  --muted: #1a2040;
+  --muted-foreground: #a3abd1;
+  --accent: #2b2358;
+  --accent-foreground: #d9ccff;
+  --destructive: #ff7a90;
+  --border: rgb(143 168 255 / 0.18);
+  --input: rgb(143 168 255 / 0.24);
+  --ring: #8fa8ff;
+  --radius: 1.75rem;
+
+  --chart-1: #8fa8ff;
+  --chart-2: #b69cff;
+  --chart-3: #4fe3cf;
+  --chart-4: #fbbf5a;
+  --chart-5: #f58ac0;
+
+  --atlas-blue: #6f94ff;
+  --atlas-purple: #a78bfa;
+  --atlas-turquoise: #3ddbc8;
+  --glass-bg: rgb(28 34 72 / 0.55);
+  --glass-bg-strong: rgb(28 34 72 / 0.85);
+  --glass-border: rgb(143 168 255 / 0.2);
+  --glass-shadow: 0 10px 40px -8px rgb(0 0 0 / 0.5), 0 1px 0 rgb(255 255 255 / 0.06) inset;
+  --glass-blur: 18px;
+  --atlas-bg-1: #121940;
+  --atlas-bg-2: #1b1450;
+  --atlas-bg-3: #0c2a3a;
+}
+
+.assessment-page .glass {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .assessment-page .glass { background: var(--glass-bg-strong); }
+}
+
+@utility text-gradient-atlas {
+  background-image: linear-gradient(120deg, var(--atlas-blue), var(--atlas-purple) 55%, var(--atlas-turquoise));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@keyframes atlas-float {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  50% { transform: translate3d(0, -16px, 0) rotate(2deg); }
+}
+@keyframes atlas-drift {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(24px, -18px, 0) scale(1.06); }
+}
+@keyframes atlas-step-in {
+  from { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.985); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@utility animate-atlas-float { animation: atlas-float 9s ease-in-out infinite; }
+@utility animate-atlas-drift { animation: atlas-drift 16s ease-in-out infinite; }
+@utility animate-atlas-step-in { animation: atlas-step-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-atlas-float, .animate-atlas-drift, .animate-atlas-step-in { animation: none !important; }
+  .glass, .glass * { transition-duration: 0.01ms !important; }
+}

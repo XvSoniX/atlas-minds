@@ -1,0 +1,88 @@
+/* AppShell: glass top bar + content area. Built on glass.css. */
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+}
+.app-shell-bar {
+  position: sticky;
+  top: 0.9rem;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  width: min(100% - 2rem, 80rem);
+  margin: 0.9rem auto 0;
+  border-radius: 999px;
+  padding: 0.55rem 0.8rem 0.55rem 1.4rem;
+}
+.app-shell-brand {
+  display: inline-flex;
+  text-decoration: none;
+}
+.app-shell .app-shell-logo {
+  width: 2.4rem;
+  height: 2.4rem;
+}
+.app-shell .app-shell-brand-text {
+  font-size: 1.3rem;
+}
+.app-shell-nav {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  overflow-x: auto;
+}
+.app-shell-nav a {
+  white-space: nowrap;
+  border-radius: 999px;
+  padding: 0.55rem 1.2rem;
+  font-size: 0.92rem;
+  font-weight: 500;
+  color: oklch(0.3 0.12 280);
+  text-decoration: none;
+  transition: background 0.2s;
+}
+.dark .app-shell-nav a {
+  color: var(--foreground);
+}
+.app-shell-nav a:hover {
+  background: oklch(1 0 0 / 0.4);
+}
+.app-shell-nav a[aria-current='page'] {
+  font-weight: 800;
+  background: oklch(1 0 0 / 0.75);
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
+}
+.app-shell-nav a:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+.app-shell-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-inline-start: auto;
+}
+.app-shell-main {
+  position: relative;
+  z-index: 2;
+  width: min(100% - 2rem, 80rem);
+  flex: 1;
+  margin: 0 auto;
+  padding: 2rem 0 3rem;
+}
+@media (max-width: 720px) {
+  .app-shell-bar {
+    flex-wrap: wrap;
+    border-radius: 1.6rem;
+    padding: 0.6rem 1rem;
+  }
+  .app-shell-nav {
+    order: 3;
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+}

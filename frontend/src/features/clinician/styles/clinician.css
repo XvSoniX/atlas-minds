@@ -1,0 +1,1320 @@
+/* ==========================================================================
+   Clinician workbench skin — matches the "AtlasMind UI" reference (mentor.html):
+   floating sidebar card, right-aligned stat cards, a review queue with option
+   pills, a daily-progress ring and a reports table. Scoped to `.clinician-page`.
+   ========================================================================== */
+
+.clinician-page {
+  --ink: #1e1b4b;
+  --mut: #5b5f8a;
+  --pri: #6d5cf0;
+  --pri2: #8b7cf6;
+  --cy: #2fc4de;
+  --bl: #4a8ff0;
+  --glass: rgba(255, 255, 255, 0.62);
+  --line: rgba(120, 110, 200, 0.14);
+  --grn: #10b981;
+  --org: #f59e0b;
+  --red: #ef4444;
+
+  min-height: 100vh;
+  padding: 18px;
+  direction: rtl;
+  color: var(--ink);
+  background:
+    radial-gradient(900px 500px at 8% 0%, #e6dcff 0, transparent 60%),
+    radial-gradient(800px 600px at 100% 100%, #bff3fb 0, transparent 60%),
+    linear-gradient(135deg, #d9d6fb, #c9dcfb 55%, #c4eefb);
+}
+
+.clinician-page .clinician-layout {
+  display: grid;
+  grid-template-columns: 17.5rem minmax(0, 1fr);
+  gap: 1.5rem;
+  max-width: 90rem;
+  margin: 0 auto;
+}
+
+/* ---------- sidebar ---------- */
+.clinician-page .clinician-sidebar {
+  position: sticky;
+  top: 18px;
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - 36px);
+  padding: 22px 14px;
+  border-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.7), rgba(200, 235, 250, 0.55));
+  backdrop-filter: blur(18px);
+  box-shadow: 0 10px 30px rgba(110, 100, 220, 0.12);
+}
+
+.clinician-page .clinician-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  direction: ltr;
+  margin: 6px 0 30px;
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.clinician-page .clinician-brand-logo {
+  flex: none;
+  width: 36px;
+  height: 36px;
+}
+
+.clinician-page .clinician-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.clinician-page .clinician-nav a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 16px;
+  border-radius: 16px;
+  border: 1px solid transparent;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 500;
+  text-decoration: none;
+  transition:
+    background 0.2s,
+    color 0.2s,
+    border-color 0.2s;
+}
+
+.clinician-page .clinician-nav a svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  color: #5b5fa8;
+}
+
+.clinician-page .clinician-nav a .nav-chevron {
+  width: 14px;
+  height: 14px;
+  margin-inline-start: auto;
+  opacity: 0;
+}
+
+.clinician-page .clinician-nav a:hover {
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.clinician-page .clinician-nav a.active {
+  border-color: rgba(124, 106, 240, 0.4);
+  background: linear-gradient(90deg, rgba(124, 106, 240, 0.22), rgba(150, 190, 250, 0.25));
+  color: var(--pri);
+  font-weight: 700;
+}
+
+.clinician-page .clinician-nav a.active svg {
+  color: var(--pri);
+}
+
+.clinician-page .clinician-nav a.active .nav-chevron {
+  opacity: 0.55;
+}
+
+.clinician-page .sidebar-bottom {
+  margin-top: auto;
+  padding-top: 18px;
+  text-align: center;
+  direction: ltr;
+  color: var(--mut);
+  font-size: 10px;
+}
+
+.clinician-page .sidebar-bottom svg {
+  width: 46px;
+  height: 46px;
+  color: var(--pri);
+  stroke-width: 1.5;
+}
+
+.clinician-page .sidebar-bottom h3 {
+  margin: 4px 0;
+  font-size: 18px;
+  color: var(--ink);
+}
+
+.clinician-page .sidebar-bottom p {
+  margin: 0;
+}
+
+/* ---------- main column ---------- */
+.clinician-page .clinician-main {
+  min-width: 0;
+  padding-bottom: 6px;
+}
+
+.clinician-page .clinician-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.clinician-page .breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--mut);
+}
+
+.clinician-page .breadcrumb svg {
+  width: 16px;
+  height: 16px;
+  color: var(--pri);
+}
+
+.clinician-page .breadcrumb a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.clinician-page .breadcrumb a:hover {
+  color: var(--pri);
+}
+
+.clinician-page .header-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  direction: ltr;
+}
+
+.clinician-page .header-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  background: var(--glass);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 10px 30px rgba(110, 100, 220, 0.12);
+  color: var(--mut);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.clinician-page .header-chip svg {
+  width: 17px;
+  height: 17px;
+  color: var(--pri);
+}
+
+.clinician-page .header-actions > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  background: var(--glass);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 10px 30px rgba(110, 100, 220, 0.12);
+  direction: rtl;
+}
+
+.clinician-page .header-actions .panel-badge {
+  border: 0;
+  background: #e4defc;
+  color: var(--pri);
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.clinician-page .header-actions button {
+  border-radius: 999px;
+}
+
+/* ---------- heading ---------- */
+.clinician-page .panel-page {
+  margin-top: 4px;
+}
+
+.clinician-page .panel-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.clinician-page .panel-heading h1 {
+  margin-top: 6px;
+  font-size: 36px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.clinician-page .panel-heading > div > p {
+  margin: 2px 0 0;
+  font-size: 15px;
+  color: #3b3f6e;
+}
+
+.clinician-page .panel-eyebrow {
+  display: none;
+}
+
+.clinician-page .panel-heading-aside {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 10px;
+}
+
+/* ---------- stat cards ---------- */
+.clinician-page .panel-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr));
+  gap: 18px;
+}
+
+.clinician-page .panel-stat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 20px;
+  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  background: var(--glass);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 10px 30px rgba(110, 100, 220, 0.12);
+  transition:
+    transform 0.25s,
+    box-shadow 0.25s;
+}
+
+.clinician-page .panel-stat:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 14px 34px rgba(110, 100, 220, 0.18);
+}
+
+.clinician-page .panel-stat-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.clinician-page .panel-stat-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.clinician-page .panel-stat-value {
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.clinician-page .panel-stat-hint {
+  font-size: 12px;
+  color: var(--mut);
+}
+
+.clinician-page .stat-icon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  flex: 0 0 64px;
+  border-radius: 20px;
+}
+
+.clinician-page .stat-icon svg {
+  width: 32px;
+  height: 32px;
+}
+
+.clinician-page .stat-icon[data-tone='purple'] {
+  background: #d9d2fb;
+  color: #6d5cf0;
+}
+.clinician-page .stat-icon[data-tone='teal'] {
+  background: #c2f1f4;
+  color: #18b6c8;
+}
+.clinician-page .stat-icon[data-tone='orange'] {
+  background: #fde7bd;
+  color: #f59e0b;
+}
+.clinician-page .stat-icon[data-tone='blue'] {
+  background: #cfe0fb;
+  color: #4a8ff0;
+}
+.clinician-page .stat-icon[data-tone='green'] {
+  background: #c3f2e0;
+  color: #10b981;
+}
+
+/* ---------- cards ---------- */
+.clinician-page .panel-card {
+  border-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  background: var(--glass);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 10px 30px rgba(110, 100, 220, 0.12);
+  padding: 22px;
+}
+
+.clinician-page .panel-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.clinician-page .panel-header h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.clinician-page .panel-header p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--mut);
+}
+
+.clinician-page .clinician-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 330px;
+  gap: 20px;
+}
+
+.clinician-page .review-panel,
+.clinician-page .today-panel,
+.clinician-page .reports-panel {
+  padding: 22px;
+}
+
+/* ---------- filter tabs ---------- */
+.clinician-page .filter-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: auto;
+  padding: 4px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.clinician-page .filter-tabs button {
+  padding: 9px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+
+.clinician-page .filter-tabs button.selected {
+  background: linear-gradient(90deg, #7c5cf0, #3aa8ec);
+  color: #fff;
+  font-weight: 700;
+}
+
+/* ---------- review queue search ---------- */
+.clinician-page .queue-toolbar {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.clinician-page .queue-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 18px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.8);
+  color: var(--mut);
+}
+
+.clinician-page .queue-search input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+}
+
+.clinician-page .queue-search input::placeholder {
+  color: var(--mut);
+}
+
+.clinician-page .queue-search button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: var(--mut);
+  cursor: pointer;
+}
+
+.clinician-page .review-panel .filter-tabs {
+  margin-inline-start: 0;
+  flex-wrap: wrap;
+  border-radius: 20px;
+}
+
+/* ---------- review rows ---------- */
+.clinician-page .review-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.clinician-page .review-item {
+  display: grid;
+  /* Fixed tag columns keep the pills aligned from row to row. */
+  grid-template-columns: minmax(0, 1fr) 104px 132px 140px;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 20px;
+  border-radius: 20px;
+  border: 1px solid #fff;
+  background: rgba(255, 255, 255, 0.75);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  transition:
+    transform 0.2s,
+    box-shadow 0.2s;
+}
+
+.clinician-page .review-item > .age-tag,
+.clinician-page .review-item > .status-tag {
+  justify-self: center;
+}
+
+.clinician-page button.review-item {
+  width: 100%;
+  cursor: pointer;
+}
+
+.clinician-page .review-item:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 26px rgba(110, 100, 220, 0.14);
+}
+
+.clinician-page .review-item[aria-current='true'] {
+  border-color: rgba(124, 106, 240, 0.5);
+  box-shadow: 0 12px 26px rgba(110, 100, 220, 0.16);
+}
+
+.clinician-page .review-content {
+  min-width: 0;
+}
+
+.clinician-page .review-title {
+  display: block;
+  margin-bottom: 10px;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.7;
+}
+
+.clinician-page .review-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.clinician-page .review-options span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 110px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.clinician-page .review-options span::before {
+  content: '';
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border-radius: 50%;
+  border: 2px solid #b9bde0;
+}
+
+.clinician-page .review-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.clinician-page .age-tag,
+.clinician-page .status-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.clinician-page .age-tag {
+  background: #e4defc;
+  color: #4b3fb8;
+}
+
+.clinician-page .status-tag {
+  background: #eef0fd;
+  color: var(--mut);
+}
+
+.clinician-page .status-tag.critical {
+  background: #fde2e4;
+  color: #e11d48;
+}
+.clinician-page .status-tag.disagreement {
+  background: #ffe8c9;
+  color: #ea7a0c;
+}
+.clinician-page .status-tag.unreviewed {
+  background: #dbe6fc;
+  color: #3b6fd8;
+}
+.clinician-page .status-tag.reviewed {
+  background: #d4f5e5;
+  color: #0d9f6e;
+}
+
+.clinician-page .review-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 20px;
+  border: 0;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #7c6cf2, #5b6cf0 60%, #4a8ff0);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow: 0 8px 18px rgba(109, 92, 240, 0.35);
+  transition:
+    transform 0.2s,
+    box-shadow 0.2s;
+}
+
+.clinician-page .review-button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 24px rgba(109, 92, 240, 0.42);
+}
+
+.clinician-page .review-chevron {
+  display: none;
+}
+
+.clinician-page .empty-state {
+  padding: 26px;
+  text-align: center;
+  color: var(--mut);
+  font-size: 13px;
+}
+
+/* ---------- today panel ---------- */
+.clinician-page .progress-circle {
+  display: grid;
+  place-items: center;
+  width: 160px;
+  height: 160px;
+  margin: 18px auto;
+  border-radius: 50%;
+}
+
+.clinician-page .progress-circle > div {
+  display: grid;
+  place-items: center;
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  background: #eef0fd;
+  text-align: center;
+}
+
+.clinician-page .progress-circle strong {
+  display: block;
+  font-size: 32px;
+  line-height: 1;
+}
+
+.clinician-page .progress-circle span {
+  font-size: 12px;
+  color: var(--mut);
+}
+
+.clinician-page .today-panel hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 14px 0;
+}
+
+.clinician-page .task-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.clinician-page .task-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.clinician-page .task-item::before {
+  content: '';
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 50%;
+  border: 2px solid #b9bde0;
+}
+
+.clinician-page .task-item[data-done='true']::before {
+  content: '✓';
+  display: grid;
+  place-items: center;
+  border-color: var(--pri);
+  background: var(--pri);
+  color: #fff;
+  font-size: 12px;
+}
+
+.clinician-page .task-item span:last-child {
+  margin-inline-start: auto;
+  color: var(--mut);
+  font-variant-numeric: tabular-nums;
+}
+
+.clinician-page .all-tasks {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 11px;
+  border-radius: 16px;
+  background: rgba(220, 215, 252, 0.8);
+  color: var(--pri);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* ---------- reports table ---------- */
+.clinician-page .report-table {
+  overflow-x: auto;
+  margin-top: 12px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+}
+
+.clinician-page .report-row {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1fr 1.2fr;
+  align-items: center;
+  gap: 12px;
+  min-width: 620px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.clinician-page .report-row:first-child {
+  border-top: 0;
+}
+
+.clinician-page .report-head {
+  background: rgba(220, 225, 250, 0.55);
+  color: var(--mut);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.clinician-page .report-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: #d4f5e5;
+  color: #0d9f6e;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.clinician-page .report-row a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 16px;
+  border-radius: 14px;
+  background: rgba(220, 215, 252, 0.8);
+  color: var(--pri);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* ---------- split pages (queue / reports / session) ---------- */
+.clinician-page .panel-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+
+@media (min-width: 1024px) {
+  .clinician-page .panel-split {
+    grid-template-columns: minmax(0, 22rem) minmax(0, 1fr);
+    align-items: start;
+  }
+  .clinician-page .panel-split > .panel-split-main {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .clinician-page .panel-split > .panel-split-aside {
+    grid-column: 1;
+    grid-row: 1;
+  }
+}
+
+.clinician-page .panel-split-aside .review-list {
+  max-height: 62vh;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.clinician-page .panel-split-aside .review-item {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 12px 14px;
+}
+
+.clinician-page .panel-split-aside .review-title {
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+
+.clinician-page .panel-split-aside .review-options {
+  display: none;
+}
+
+.clinician-page .panel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 62vh;
+  overflow-y: auto;
+}
+
+.clinician-page .panel-list-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.6);
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background 0.2s,
+    border-color 0.2s;
+}
+
+.clinician-page .panel-list-item:hover {
+  background: #fff;
+}
+
+.clinician-page .panel-list-item[aria-current='true'] {
+  border-color: rgba(124, 106, 240, 0.5);
+  background: #fff;
+}
+
+.clinician-page .panel-list-title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.7;
+}
+
+.clinician-page .panel-list-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--mut);
+}
+
+.clinician-page .panel-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.clinician-page .panel-badge[data-tone='critical'] {
+  background: #fde2e4;
+  color: #e11d48;
+}
+.clinician-page .panel-badge[data-tone='warning'] {
+  background: #ffe8c9;
+  color: #ea7a0c;
+}
+.clinician-page .panel-badge[data-tone='ok'] {
+  background: #d4f5e5;
+  color: #0d9f6e;
+}
+.clinician-page .panel-badge[data-tone='info'] {
+  background: #e4defc;
+  color: #4b3fb8;
+}
+.clinician-page .panel-badge[data-tone='muted'] {
+  background: #eef0fd;
+  color: var(--mut);
+}
+
+.clinician-page .panel-note {
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  background: rgba(255, 255, 255, 0.55);
+  color: var(--mut);
+  font-size: 13px;
+}
+
+.clinician-page .panel-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.clinician-page .panel-field > span {
+  font-weight: 600;
+}
+
+.clinician-page .panel-field input,
+.clinician-page .panel-field select,
+.clinician-page .panel-field textarea {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.85);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  outline: none;
+}
+
+.clinician-page .panel-field textarea {
+  min-height: 6.5rem;
+  line-height: 1.9;
+}
+
+.clinician-page .panel-field input:focus-visible,
+.clinician-page .panel-field select:focus-visible,
+.clinician-page .panel-field textarea:focus-visible {
+  border-color: var(--pri);
+  box-shadow: 0 0 0 4px rgba(109, 92, 240, 0.16);
+}
+
+.clinician-page .panel-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 3rem;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.8);
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.clinician-page .panel-choice[aria-pressed='true'] {
+  border-color: var(--pri);
+  background: #efeaff;
+  box-shadow: 0 8px 18px rgba(109, 92, 240, 0.16);
+}
+
+.clinician-page .panel-primary-button {
+  border: 0;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #7c6cf2, #5b6cf0 60%, #4a8ff0);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 0 8px 18px rgba(109, 92, 240, 0.35);
+}
+
+.clinician-page .clinician-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 22px 4px 4px;
+  color: var(--mut);
+  font-size: 11px;
+}
+
+.clinician-page .clinician-footer span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 1100px) {
+  .clinician-page .clinician-layout {
+    grid-template-columns: 15.5rem minmax(0, 1fr);
+    gap: 1rem;
+  }
+  .clinician-page .clinician-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .clinician-page .panel-heading h1 {
+    font-size: 30px;
+  }
+}
+
+@media (max-width: 900px) {
+  .clinician-page .clinician-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .clinician-page .clinician-sidebar {
+    position: static;
+    min-height: 0;
+  }
+  .clinician-page .clinician-nav {
+    flex-direction: row;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+  .clinician-page .clinician-nav a {
+    white-space: nowrap;
+  }
+  .clinician-page .clinician-nav a .nav-chevron {
+    display: none;
+  }
+  .clinician-page .sidebar-bottom {
+    display: none;
+  }
+  .clinician-page .panel-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .clinician-page {
+    padding: 12px;
+  }
+  .clinician-page .clinician-top {
+    flex-direction: column;
+  }
+  .clinician-page .panel-heading {
+    flex-direction: column;
+  }
+  .clinician-page .panel-heading h1 {
+    font-size: 24px;
+  }
+  .clinician-page .panel-heading-aside {
+    padding-top: 0;
+  }
+  .clinician-page .review-item {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+  .clinician-page .review-meta {
+    justify-content: flex-start;
+  }
+  .clinician-page .filter-tabs {
+    margin-inline-start: 0;
+    overflow-x: auto;
+  }
+  .clinician-page .panel-stat {
+    padding: 14px;
+  }
+  .clinician-page .panel-stat-value {
+    font-size: 26px;
+  }
+  .clinician-page .stat-icon {
+    width: 48px;
+    height: 48px;
+    flex-basis: 48px;
+    border-radius: 16px;
+  }
+  .clinician-page .stat-icon svg {
+    width: 24px;
+    height: 24px;
+  }
+}
+
+/* ==========================================================================
+   Dark theme
+   ========================================================================== */
+.dark .clinician-page {
+  --ink: #eeecff;
+  --mut: #a9abd6;
+  --pri: #a99bff;
+  --pri2: #c4b5fd;
+  --glass: rgba(255, 255, 255, 0.06);
+  --line: rgba(255, 255, 255, 0.12);
+  color: var(--ink);
+  background:
+    radial-gradient(900px 500px at 8% 0%, rgba(109, 92, 240, 0.28) 0, transparent 60%),
+    radial-gradient(800px 600px at 100% 100%, rgba(47, 196, 222, 0.16) 0, transparent 60%),
+    linear-gradient(135deg, #12112a, #171a33 55%, #0f1a2a);
+}
+
+.dark .clinician-page .clinician-sidebar {
+  border-color: rgba(255, 255, 255, 0.09);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(140, 180, 255, 0.05));
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+
+.dark .clinician-page .header-chip,
+.dark .clinician-page .panel-stat {
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+}
+
+.dark .clinician-page .clinician-nav a:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.dark .clinician-page .clinician-nav a.active {
+  border-color: rgba(169, 155, 255, 0.45);
+  background: linear-gradient(90deg, rgba(124, 106, 240, 0.38), rgba(90, 140, 240, 0.28));
+}
+
+.dark .clinician-page .panel-heading > div > p {
+  color: var(--mut);
+}
+
+.dark .clinician-page .panel-card,
+.dark .clinician-page .review-panel,
+.dark .clinician-page .today-panel,
+.dark .clinician-page .reports-panel {
+  border-color: rgba(255, 255, 255, 0.09);
+}
+
+.dark .clinician-page .stat-icon[data-tone='purple'] {
+  background: rgba(124, 106, 240, 0.25);
+  color: #c9c2ff;
+}
+.dark .clinician-page .stat-icon[data-tone='blue'] {
+  background: rgba(74, 143, 240, 0.25);
+  color: #9fc4ff;
+}
+.dark .clinician-page .stat-icon[data-tone='teal'] {
+  background: rgba(47, 196, 222, 0.22);
+  color: #8fe6f2;
+}
+.dark .clinician-page .stat-icon[data-tone='orange'] {
+  background: rgba(245, 158, 11, 0.22);
+  color: #ffcf7a;
+}
+.dark .clinician-page .stat-icon[data-tone='green'] {
+  background: rgba(16, 185, 129, 0.22);
+  color: #7de3b8;
+}
+
+.dark .clinician-page .filter-tabs {
+  border-color: var(--line);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.dark .clinician-page .filter-tabs button {
+  color: var(--mut);
+}
+
+.dark .clinician-page .filter-tabs button.selected {
+  color: #fff;
+}
+
+.dark .clinician-page .review-item {
+  border-color: rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.dark .clinician-page .review-item:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.dark .clinician-page .review-options span {
+  border-color: var(--line);
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.dark .clinician-page .age-tag {
+  background: rgba(124, 106, 240, 0.25);
+  color: #cfc8ff;
+}
+
+.dark .clinician-page .status-tag.critical {
+  background: rgba(225, 29, 72, 0.22);
+  color: #ff9db0;
+}
+
+.dark .clinician-page .status-tag.disagreement {
+  background: rgba(234, 122, 12, 0.22);
+  color: #ffc078;
+}
+
+.dark .clinician-page .status-tag.unreviewed {
+  background: rgba(74, 143, 240, 0.22);
+  color: #9fc4ff;
+}
+
+.dark .clinician-page .status-tag.reviewed {
+  background: rgba(16, 185, 129, 0.22);
+  color: #7de3b8;
+}
+
+.dark .clinician-page .progress-circle > div {
+  background: #1c2044;
+}
+
+.dark .clinician-page .report-head {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.dark .clinician-page .report-row {
+  border-top-color: var(--line);
+}
+
+.dark .clinician-page .panel-list-item {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.dark .clinician-page .panel-list-item:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.dark .clinician-page .panel-badge[data-tone='critical'] {
+  background: rgba(225, 29, 72, 0.22);
+  color: #ff9db0;
+}
+.dark .clinician-page .panel-badge[data-tone='warning'] {
+  background: rgba(234, 122, 12, 0.22);
+  color: #ffc078;
+}
+.dark .clinician-page .panel-badge[data-tone='ok'] {
+  background: rgba(16, 185, 129, 0.22);
+  color: #7de3b8;
+}
+.dark .clinician-page .panel-badge[data-tone='info'] {
+  background: rgba(74, 143, 240, 0.22);
+  color: #9fc4ff;
+}
+.dark .clinician-page .panel-badge[data-tone='muted'] {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--mut);
+}
+
+.dark .clinician-page .panel-field input,
+.dark .clinician-page .panel-field select,
+.dark .clinician-page .panel-field textarea {
+  border-color: var(--line);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--ink);
+}
+
+.dark .clinician-page .panel-choice {
+  border-color: var(--line);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.dark .clinician-page .panel-choice[aria-pressed='true'] {
+  border-color: rgba(169, 155, 255, 0.5);
+  background: rgba(124, 106, 240, 0.28);
+}
+
+.dark .clinician-page .panel-note {
+  border-color: rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.dark .clinician-page .clinician-footer {
+  color: var(--mut);
+}
+
+/* dark: filter pills and list items */
+.dark .clinician-page .filter-tabs {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.dark .clinician-page .panel-list-item,
+.dark .clinician-page .panel-list-item:hover,
+.dark .clinician-page .panel-list-item[aria-current='true'] {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.dark .clinician-page .review-options span {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.dark .clinician-page .queue-search {
+  background: rgba(255, 255, 255, 0.07);
+}

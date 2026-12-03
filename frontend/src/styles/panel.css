@@ -1,0 +1,437 @@
+/* Shared layout for the role-based panels (admin / clinician).
+   Built on top of glass.css so a panel page looks like the rest of the app. */
+
+.panel-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.panel-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.panel-heading h1 {
+  font-size: clamp(1.5rem, 2.6vw, 2rem);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.panel-heading p {
+  margin-top: 0.35rem;
+  color: var(--muted-foreground);
+  font-size: 0.92rem;
+  line-height: 1.9;
+}
+
+.panel-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.6rem;
+  border-radius: 999px;
+  padding: 0.3rem 0.85rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--glass-violet);
+  background: var(--glass-fill);
+  border: 1px solid var(--glass-edge);
+}
+
+.dark .panel-eyebrow {
+  color: var(--primary);
+}
+
+.panel-card {
+  border-radius: 1.75rem;
+  padding: 1.25rem clamp(1rem, 3vw, 1.75rem);
+}
+
+.panel-stats {
+  display: grid;
+  gap: 1.1rem;
+  grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr));
+}
+
+.panel-stat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-radius: 1.4rem;
+  padding: 1.1rem 1.25rem;
+}
+
+.panel-stat-label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.panel-stat-value {
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.panel-split {
+  display: grid;
+  gap: 1.25rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 1024px) {
+  .panel-split {
+    grid-template-columns: minmax(0, 20rem) minmax(0, 1fr);
+    align-items: start;
+  }
+  .panel-split > .panel-split-main {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .panel-split > .panel-split-aside {
+    grid-column: 1;
+    grid-row: 1;
+  }
+}
+
+.panel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: 0.25rem;
+}
+
+.panel-list-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  width: 100%;
+  border-radius: 1.25rem;
+  border: 1px solid transparent;
+  padding: 0.85rem 1rem;
+  text-align: start;
+  transition:
+    background 0.2s,
+    border-color 0.2s,
+    transform 0.2s;
+}
+
+.panel-list-item:hover {
+  background: var(--glass-fill);
+  border-color: var(--glass-edge);
+}
+
+.panel-list-item[aria-current='true'] {
+  background: var(--glass-fill-strong);
+  border-color: var(--glass-edge);
+  box-shadow: 0 12px 30px var(--glass-shadow);
+}
+
+.panel-list-title {
+  font-weight: 600;
+  line-height: 1.8;
+}
+
+.panel-list-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.panel-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border-radius: 999px;
+  padding: 0.15rem 0.6rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  border: 1px solid transparent;
+}
+
+.panel-badge[data-tone='critical'] {
+  color: #b3233c;
+  background: rgb(244 63 94 / 0.14);
+  border-color: rgb(244 63 94 / 0.3);
+}
+
+.panel-badge[data-tone='warning'] {
+  color: #a25a04;
+  background: rgb(245 158 11 / 0.16);
+  border-color: rgb(245 158 11 / 0.32);
+}
+
+.panel-badge[data-tone='ok'] {
+  color: #0f766e;
+  background: rgb(31 200 192 / 0.16);
+  border-color: rgb(31 200 192 / 0.32);
+}
+
+.panel-badge[data-tone='info'] {
+  color: var(--glass-violet);
+  background: rgb(124 92 240 / 0.14);
+  border-color: rgb(124 92 240 / 0.3);
+}
+
+.panel-badge[data-tone='muted'] {
+  color: var(--muted-foreground);
+  background: var(--glass-fill);
+  border-color: var(--glass-edge);
+}
+
+.dark .panel-badge[data-tone='critical'] {
+  color: #ffa2b3;
+}
+.dark .panel-badge[data-tone='warning'] {
+  color: #fcd08a;
+}
+.dark .panel-badge[data-tone='ok'] {
+  color: #7ff0e2;
+}
+.dark .panel-badge[data-tone='info'] {
+  color: #c9b8ff;
+}
+
+.panel-choice-grid {
+  display: grid;
+  gap: 0.6rem;
+}
+
+@media (min-width: 640px) {
+  .panel-choice-grid[data-columns='2'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.panel-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 3rem;
+  border-radius: 1rem;
+  border: 1px solid var(--glass-edge);
+  background: var(--glass-fill);
+  padding: 0.7rem 1rem;
+  text-align: start;
+  transition:
+    border-color 0.2s,
+    background 0.2s,
+    transform 0.2s;
+}
+
+.panel-choice:hover {
+  transform: translateY(-1px);
+  background: var(--glass-fill-strong);
+}
+
+.panel-choice[aria-pressed='true'] {
+  border-color: var(--glass-violet);
+  background: var(--glass-fill-strong);
+  box-shadow: 0 10px 26px var(--glass-shadow);
+}
+
+.panel-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  font-size: 0.86rem;
+}
+
+.panel-field > span {
+  font-weight: 600;
+}
+
+.panel-field input,
+.panel-field select,
+.panel-field textarea {
+  width: 100%;
+  min-height: 2.75rem;
+  border-radius: 0.9rem;
+  border: 1px solid var(--input);
+  background: var(--glass-fill);
+  padding: 0.6rem 0.85rem;
+  font-size: 0.92rem;
+  color: var(--foreground);
+  outline: none;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+
+.panel-field textarea {
+  min-height: 6.5rem;
+  line-height: 1.9;
+}
+
+.panel-field input:focus-visible,
+.panel-field select:focus-visible,
+.panel-field textarea:focus-visible {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 4px oklch(0.6 0.2 285 / 0.18);
+}
+
+.panel-note {
+  border-radius: 1.25rem;
+  border: 1px solid var(--glass-edge);
+  background: var(--glass-fill);
+  padding: 0.9rem 1.1rem;
+  font-size: 0.85rem;
+  line-height: 1.9;
+  color: var(--muted-foreground);
+}
+
+.panel-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+}
+
+.panel-table th,
+.panel-table td {
+  padding: 0.7rem 0.8rem;
+  text-align: start;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.panel-table thead th {
+  font-weight: 600;
+  color: var(--muted-foreground);
+  font-size: 0.78rem;
+}
+
+.panel-table tbody tr:hover {
+  background: var(--glass-fill);
+}
+
+/* --------------------------------------------------------------------------
+   Sidebar panel shell (admin + clinician)
+
+   `features/admin/styles/admin.css` and `features/clinician/styles/clinician.css`
+   own the sidebar, top bar and page chrome of the two role panels. The rules
+   below make the shared primitives look native inside those roots: stat tiles,
+   the heading row and the card/table surfaces.
+   -------------------------------------------------------------------------- */
+
+.panel-heading-aside {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+/* Coloured icon chip used by `StatCard`; the tones come from the panel skins. */
+.stat-icon {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  flex: 0 0 54px;
+  border-radius: 18px;
+}
+
+.stat-icon svg {
+  width: 25px;
+  height: 25px;
+}
+
+.stat-icon[data-tone='purple'] {
+  color: #7951e8;
+  background: #e9e0ff;
+}
+
+.stat-icon[data-tone='teal'] {
+  color: #0eaaa5;
+  background: #d5f8f3;
+}
+
+.stat-icon[data-tone='orange'] {
+  color: #f39b32;
+  background: #fff0dc;
+}
+
+.stat-icon[data-tone='blue'] {
+  color: #397fe8;
+  background: #deebff;
+}
+
+.panel-stat-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.panel-stat-hint {
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.admin-shell .panel-page,
+.clinician-page .panel-page {
+  gap: 1.35rem;
+}
+
+.admin-shell .panel-card,
+.admin-shell .admin-panel {
+  border-radius: 1.5rem;
+}
+
+.clinician-page .panel-card {
+  border-radius: 1.5rem;
+}
+
+.admin-shell .panel-list-item,
+.clinician-page .panel-list-item {
+  border-radius: 1.15rem;
+}
+
+.admin-shell .panel-note,
+.clinician-page .panel-note {
+  border-radius: 1.1rem;
+  background: oklch(1 0 0 / 0.5);
+}
+
+/* Dialogs are portaled outside the panel roots, so the glass surface is applied by class. */
+.panel-dialog {
+  border-radius: 1.6rem;
+  border-color: oklch(1 0 0 / 0.85);
+  background: linear-gradient(145deg, oklch(1 0 0 / 0.97), oklch(0.96 0.02 265 / 0.96));
+  box-shadow: 0 25px 80px oklch(0.35 0.15 285 / 0.3);
+}
+
+/* Gradient call to action; works on every panel page, including the standalone lab. */
+.panel-primary-button {
+  color: #fff;
+  border-color: transparent;
+  background: linear-gradient(110deg, #8d5af0, #3b91eb 65%, #17b9bd);
+  box-shadow: 0 10px 24px oklch(0.55 0.2 275 / 0.28);
+  transition:
+    transform 0.2s,
+    box-shadow 0.2s;
+}
+
+.panel-primary-button:hover:not(:disabled),
+.panel-primary-button:focus-visible:not(:disabled) {
+  color: #fff;
+  background: linear-gradient(110deg, #8d5af0, #3b91eb 65%, #17b9bd);
+  transform: translateY(-2px);
+  box-shadow: 0 14px 28px oklch(0.55 0.2 275 / 0.36);
+}
+
+.panel-primary-button:disabled {
+  opacity: 0.6;
+}

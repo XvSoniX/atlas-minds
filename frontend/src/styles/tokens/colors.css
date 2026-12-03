@@ -1,0 +1,209 @@
+/* ==========================================================================
+   Design Tokens: Colors & Theme Palettes
+   Centralized token definitions for light (:root) and dark (.dark) modes.
+   AtlasMind palette: violet / blue / turquoise on a soft lavender canvas (OKLCH).
+   ========================================================================== */
+
+:root {
+  /* Main Surfaces */
+  --background: oklch(0.965 0.02 290);
+  --foreground: oklch(0.26 0.13 280);
+
+  /* Container & Elevated Surfaces */
+  --card: oklch(0.99 0.008 290);
+  --card-foreground: oklch(0.26 0.13 280);
+  --popover: oklch(0.99 0.008 290);
+  --popover-foreground: oklch(0.26 0.13 280);
+
+  /* Semantic Action & State Colors */
+  --primary: oklch(0.55 0.22 285);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.94 0.035 285);
+  --secondary-foreground: oklch(0.3 0.13 280);
+  --muted: oklch(0.95 0.02 285);
+  --muted-foreground: oklch(0.48 0.08 280);
+  --accent: oklch(0.92 0.06 205);
+  --accent-foreground: oklch(0.3 0.08 225);
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(0.985 0 0);
+
+  /* Borders & Focus Rings */
+  --border: oklch(0.9 0.03 285);
+  --input: oklch(0.9 0.03 285);
+  --ring: oklch(0.6 0.2 285);
+
+  /* Data Visualization / Charts */
+  --chart-1: oklch(0.55 0.22 285);
+  --chart-2: oklch(0.6 0.19 260);
+  --chart-3: oklch(0.72 0.13 205);
+  --chart-4: oklch(0.7 0.16 300);
+  --chart-5: oklch(0.8 0.12 190);
+
+  /* Sidebar Navigation */
+  --sidebar: oklch(0.975 0.015 290);
+  --sidebar-foreground: oklch(0.26 0.13 280);
+  --sidebar-primary: oklch(0.55 0.22 285);
+  --sidebar-primary-foreground: oklch(0.99 0 0);
+  --sidebar-accent: oklch(0.94 0.035 285);
+  --sidebar-accent-foreground: oklch(0.3 0.13 280);
+  --sidebar-border: oklch(0.9 0.03 285);
+  --sidebar-ring: oklch(0.6 0.2 285);
+
+  /* Brand Tokens (Neutral Placeholders) */
+  --brand: var(--primary);
+  --brand-foreground: var(--primary-foreground);
+  --brand-hover: oklch(0.5 0.22 285);
+  --brand-active: oklch(0.45 0.21 285);
+  --brand-subtle: oklch(0.95 0.03 285);
+  --brand-subtle-foreground: oklch(0.35 0.15 285);
+  --brand-muted: oklch(0.9 0.06 285);
+  --brand-muted-foreground: oklch(0.48 0.1 285);
+  --brand-emphasis: oklch(0.3 0.14 280);
+  --brand-secondary: var(--secondary);
+  --brand-secondary-foreground: var(--secondary-foreground);
+
+  /* Brand Numeric Scale (Neutral OKLCH Grayscale Placeholders: 50 -> 950) */
+  --brand-50: oklch(0.975 0.015 285);
+  --brand-100: oklch(0.95 0.03 285);
+  --brand-200: oklch(0.91 0.06 285);
+  --brand-300: oklch(0.84 0.1 285);
+  --brand-400: oklch(0.74 0.16 285);
+  --brand-500: oklch(0.62 0.21 285);
+  --brand-600: oklch(0.55 0.22 285);
+  --brand-700: oklch(0.47 0.2 285);
+  --brand-800: oklch(0.38 0.16 285);
+  --brand-900: oklch(0.3 0.13 285);
+  --brand-950: oklch(0.22 0.1 285);
+
+  /* Surface Hierarchy Tokens (Backgrounds) */
+  --surface-canvas: var(--background);
+  --surface-card: var(--card);
+  --surface-elevated: var(--popover);
+  --surface-muted: var(--muted);
+  --surface-subtle: oklch(0.975 0.012 290);
+  --surface-sunken: oklch(0.94 0.025 285);
+  --surface-overlay: oklch(0.2 0.1 280 / 0.5);
+
+  /* Text Tokens (Typography Colors) */
+  --text-primary: var(--foreground);
+  --text-secondary: var(--muted-foreground);
+  --text-tertiary: oklch(0.55 0.07 280);
+  --text-disabled: oklch(0.72 0.03 285);
+  --text-inverse: var(--background);
+  --text-link: var(--primary);
+  --text-link-hover: oklch(0.45 0.21 285);
+  --text-status-success: oklch(0.62 0.17 145);
+  --text-status-warning: oklch(0.75 0.15 75);
+  --text-status-danger: var(--destructive);
+  --text-status-info: oklch(0.55 0.17 240);
+
+  /* Border Tokens */
+  --border-subtle: oklch(0.94 0.02 285);
+  --border-default: var(--border);
+  --border-strong: oklch(0.75 0.06 285);
+  --border-interactive: var(--input);
+  --border-focus: var(--ring);
+  --border-disabled: oklch(0.95 0.015 285);
+}
+
+.dark {
+  /* Main Surfaces */
+  --background: oklch(0.18 0.05 285);
+  --foreground: oklch(0.96 0.015 285);
+
+  /* Container & Elevated Surfaces */
+  --card: oklch(0.23 0.06 285);
+  --card-foreground: oklch(0.96 0.015 285);
+  --popover: oklch(0.23 0.06 285);
+  --popover-foreground: oklch(0.96 0.015 285);
+
+  /* Semantic Action & State Colors */
+  --primary: oklch(0.72 0.17 285);
+  --primary-foreground: oklch(0.2 0.07 285);
+  --secondary: oklch(0.3 0.07 285);
+  --secondary-foreground: oklch(0.96 0.015 285);
+  --muted: oklch(0.28 0.05 285);
+  --muted-foreground: oklch(0.76 0.05 285);
+  --accent: oklch(0.32 0.07 215);
+  --accent-foreground: oklch(0.96 0.015 215);
+  --destructive: oklch(0.704 0.191 22.216);
+  --destructive-foreground: oklch(0.145 0 0);
+
+  /* Borders & Focus Rings */
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.65 0.18 285);
+
+  /* Data Visualization / Charts */
+  --chart-1: oklch(0.72 0.17 285);
+  --chart-2: oklch(0.7 0.15 260);
+  --chart-3: oklch(0.78 0.12 205);
+  --chart-4: oklch(0.75 0.14 305);
+  --chart-5: oklch(0.85 0.1 190);
+
+  /* Sidebar Navigation */
+  --sidebar: oklch(0.21 0.055 285);
+  --sidebar-foreground: oklch(0.96 0.015 285);
+  --sidebar-primary: oklch(0.72 0.17 285);
+  --sidebar-primary-foreground: oklch(0.2 0.07 285);
+  --sidebar-accent: oklch(0.3 0.07 285);
+  --sidebar-accent-foreground: oklch(0.96 0.015 285);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.65 0.18 285);
+
+  /* Brand Tokens (Dark Mode Neutral Placeholders) */
+  --brand: var(--primary);
+  --brand-foreground: var(--primary-foreground);
+  --brand-hover: oklch(0.78 0.15 285);
+  --brand-active: oklch(0.84 0.12 285);
+  --brand-subtle: oklch(0.27 0.07 285);
+  --brand-subtle-foreground: oklch(0.9 0.05 285);
+  --brand-muted: oklch(0.33 0.09 285);
+  --brand-muted-foreground: oklch(0.76 0.06 285);
+  --brand-emphasis: oklch(0.96 0.02 285);
+  --brand-secondary: var(--secondary);
+  --brand-secondary-foreground: var(--secondary-foreground);
+
+  /* Brand Numeric Scale (Standard Lightness Steps: 50 = Lightest -> 950 = Darkest) */
+  --brand-50: oklch(0.975 0.015 285);
+  --brand-100: oklch(0.95 0.03 285);
+  --brand-200: oklch(0.91 0.06 285);
+  --brand-300: oklch(0.84 0.1 285);
+  --brand-400: oklch(0.74 0.16 285);
+  --brand-500: oklch(0.62 0.21 285);
+  --brand-600: oklch(0.55 0.22 285);
+  --brand-700: oklch(0.47 0.2 285);
+  --brand-800: oklch(0.38 0.16 285);
+  --brand-900: oklch(0.3 0.13 285);
+  --brand-950: oklch(0.22 0.1 285);
+
+  /* Surface Hierarchy Tokens (Dark Mode) */
+  --surface-canvas: var(--background);
+  --surface-card: var(--card);
+  --surface-elevated: var(--popover);
+  --surface-muted: var(--muted);
+  --surface-subtle: oklch(0.2 0.055 285);
+  --surface-sunken: oklch(0.14 0.045 285);
+  --surface-overlay: oklch(0.1 0.04 285 / 0.7);
+
+  /* Text Tokens (Dark Mode) */
+  --text-primary: var(--foreground);
+  --text-secondary: var(--muted-foreground);
+  --text-tertiary: oklch(0.62 0.06 285);
+  --text-disabled: oklch(0.45 0.04 285);
+  --text-inverse: var(--background);
+  --text-link: var(--primary);
+  --text-link-hover: oklch(0.84 0.12 285);
+  --text-status-success: oklch(0.75 0.16 145);
+  --text-status-warning: oklch(0.82 0.14 75);
+  --text-status-danger: var(--destructive);
+  --text-status-info: oklch(0.75 0.14 240);
+
+  /* Border Tokens (Dark Mode) */
+  --border-subtle: oklch(1 0 0 / 6%);
+  --border-default: var(--border);
+  --border-strong: oklch(1 0 0 / 22%);
+  --border-interactive: var(--input);
+  --border-focus: var(--ring);
+  --border-disabled: oklch(1 0 0 / 5%);
+}
