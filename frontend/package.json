@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "test": "node scripts/verify-components.mjs && node scripts/verify-architecture.mjs && node scripts/verify-skills.mjs && node scripts/verify-tokens.mjs",
+    "test": "node scripts/verify-business-contracts.mjs && node scripts/verify-clinic-selection.mjs && node scripts/verify-jalali.mjs && node scripts/verify-panels.mjs",
     "test:panels": "node scripts/verify-panels.mjs",
     "ui": "shadcn"
   },

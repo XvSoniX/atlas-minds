@@ -13,8 +13,12 @@ public interface ItemReviewRepository extends JpaRepository<ItemReview, UUID> {
     Optional<ItemReview> findByReviewerUserIdAndKindAndTargetIdAndTargetVersion(
             UUID reviewerUserId, ReviewKind kind, String targetId, String targetVersion
     );
+    Optional<ItemReview> findByOrgIdAndReviewerUserIdAndKindAndTargetIdAndTargetVersion(
+            UUID orgId, UUID reviewerUserId, ReviewKind kind, String targetId, String targetVersion
+    );
 
     List<ItemReview> findByTargetIdAndTargetVersion(String targetId, String targetVersion);
 
     List<ItemReview> findByTargetId(String targetId);
+    List<ItemReview> findByOrgIdAndKind(UUID orgId, ReviewKind kind);
 }

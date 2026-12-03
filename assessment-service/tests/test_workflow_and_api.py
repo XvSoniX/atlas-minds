@@ -82,7 +82,7 @@ async def seeded_data(db_session: AsyncSession):
     questions = []
     for i in range(1, 4):
         dim = profile.dimensions[(i - 1) % len(profile.dimensions)]
-        q = QuestionModel(code=f"Q-TEST-{i:03d}", question_type="MULTIPLE_CHOICE", is_active=True)
+        q = QuestionModel(code=f"Q-TEST-{i:03d}", question_type="MULTIPLE_CHOICE", is_active=True, review_status="ACCEPTED")
         db_session.add(q)
         await db_session.flush()
 
@@ -125,6 +125,18 @@ async def seeded_data(db_session: AsyncSession):
 # ---------------------------------------------------------------------------
 # TASK-028: WORKFLOW ORCHESTRATION TESTS
 # ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_only_review_approved_questions_are_candidates(db_session: AsyncSession, seeded_data):
+    profile, questions = seeded_data
+    repo = QuestionRepository(db_session)
+    assert len(await repo.get_active_questions_for_profile(profile.id)) == 3
+    questions[0][0].review_status = "NEEDS_REVISION"
+    questions[1][0].review_status = "REJECTED"
+    await db_session.flush()
+    candidates = await repo.get_active_questions_for_profile(profile.id)
+    assert [question.code for question in candidates] == [questions[2][0].code]
+
 
 @pytest.mark.asyncio
 async def test_workflow_orchestrator_full_cycle_and_completion(
@@ -409,12 +421,15 @@ async def test_school_discount_payment_failure_success_and_single_use(test_clien
     monkeypatch.setattr(settings, "APP_ENV", "test")
     user["roles"] = ["ROLE_ADMIN"]
     assert (await client.put("/api/v1/assessments/payments/admin/price", json={"amount": 1000})).status_code == 200
+    assert (await client.get("/api/v1/assessments/payments/admin/price")).json()["amount"] == 1000
     discount = await client.post("/api/v1/assessments/payments/admin/discounts", json={
         "code": "SCHOOL50", "school_id": school, "percent": 50,
         "expires_at": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat(),
     })
     assert discount.status_code == 201
     user["roles"] = ["ROLE_PARENT"]
+    assert (await client.get("/api/v1/assessments/payments/admin/price")).status_code == 403
+    assert (await client.get("/api/v1/assessments/payments/price")).json()["amount"] == 1000
     payload = {"student_id": child_id, "discount_code": "school50"}
     failed = await client.post("/api/v1/assessments/payments", json=payload)
     assert failed.status_code == 201 and failed.json()["amount"] == 500

@@ -5,6 +5,7 @@ import { AdminShell } from './components/AdminShell'
 
 const AdminDashboardPage = lazy(() => import('./pages/AdminDashboardPage'))
 const QuestionBankPage = lazy(() => import('./pages/QuestionBankPage'))
+const StudentManagementPage = lazy(() => import('./pages/StudentManagementPage'))
 const SelectionLabPage = lazy(() => import('./pages/SelectionLabPage'))
 
 /**
@@ -18,6 +19,7 @@ export const adminRoutes: RouteObject[] = [
     children: [
       { index: true, element: <AdminDashboardPage /> },
       { path: 'questions', element: <QuestionBankPage /> },
+      { path: 'students', element: <StudentManagementPage /> },
       { path: 'selection-lab', element: <SelectionLabPage /> },
     ],
   },

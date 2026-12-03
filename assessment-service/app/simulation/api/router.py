@@ -159,6 +159,8 @@ class SelectionTraceRequest(BaseModel):
 class SelectionTraceStep(BaseModel):
     step: int
     selected_question_id: int
+    question_code: str
+    question_content: str
     question_version: int
     difficulty: float
     simulated_correct: bool
@@ -212,6 +214,7 @@ async def test_selection_trace(
         active_qs = []
 
     snapshots: List[ItemParameterSnapshot] = []
+    question_lookup = {q.id: q for q in active_qs}
     for q in active_qs:
         ver = q.get_active_version() or q.get_latest_version()
         if not ver:
@@ -288,6 +291,8 @@ async def test_selection_trace(
             SelectionTraceStep(
                 step=step_idx,
                 selected_question_id=chosen.question_id,
+                question_code=question_lookup[chosen.question_id].code,
+                question_content=(question_lookup[chosen.question_id].get_active_version() or question_lookup[chosen.question_id].get_latest_version()).content,
                 question_version=chosen.version,
                 difficulty=chosen.difficulty,
                 simulated_correct=is_corr,

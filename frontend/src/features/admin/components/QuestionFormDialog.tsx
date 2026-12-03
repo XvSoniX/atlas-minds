@@ -34,21 +34,24 @@ const emptyQuestion: AdminQuestionInput = {
   options: ['', '', '', ''],
   ageBand: 'A',
   dimension: '',
-  active: true,
+  active: false,
   diagram: null,
+  difficulty: 0,
+  discrimination: 1,
 }
 
 export function QuestionFormDialog({ question, open, saving, error, onClose, onSave }: Props) {
   const [form, setForm] = useState<AdminQuestionInput>(question ?? emptyQuestion)
   const [touched, setTouched] = useState(false)
   const optionsFieldId = useId()
-
   const filledOptions = form.options.map((option) => option.trim()).filter(Boolean)
   const missing = {
     code: !form.code.trim(),
     text: !form.text.trim(),
     dimension: !form.dimension.trim(),
-    options: filledOptions.length < 2,
+    options: form.options.length < 2 || form.options.some((option) => !option.trim()),
+    answer: (!question || form.options.join('|') !== question.options.join('|')) &&
+      (form.correctAnswerIndex === undefined || form.correctAnswerIndex >= form.options.length),
   }
   const valid = !Object.values(missing).some(Boolean)
 
@@ -83,6 +86,7 @@ export function QuestionFormDialog({ question, open, saving, error, onClose, onS
               <span>کد سؤال</span>
               <Input
                 dir="ltr"
+                disabled={!!question}
                 value={form.code}
                 aria-invalid={touched && missing.code}
                 onChange={(event) => setForm({ ...form, code: event.target.value })}
@@ -153,6 +157,18 @@ export function QuestionFormDialog({ question, open, saving, error, onClose, onS
             </Button>
           </fieldset>
 
+          <label className="panel-field">
+            <span>گزینهٔ درست {question ? '(برای حفظ پاسخ فعلی خالی بگذارید)' : ''}</span>
+            <select value={form.correctAnswerIndex ?? ''} onChange={(event) => setForm({ ...form, correctAnswerIndex: event.target.value === '' ? undefined : Number(event.target.value) })}>
+              <option value="">{question ? 'بدون تغییر' : 'انتخاب کنید'}</option>
+              {form.options.map((option, index) => <option key={index} value={index}>{String.fromCharCode(65 + index)} · {option || 'گزینهٔ خالی'}</option>)}
+            </select>
+          </label>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="panel-field"><span>سختی سؤال (−۴ تا ۴)</span><Input type="number" step="0.1" min={-4} max={4} value={form.difficulty ?? 0} onChange={(event) => setForm({ ...form, difficulty: Number(event.target.value) })} /></label>
+            <label className="panel-field"><span>تمایز سؤال (بیشتر از ۰ تا ۴)</span><Input type="number" step="0.1" min={0.1} max={4} value={form.discrimination ?? 1} onChange={(event) => setForm({ ...form, discrimination: Number(event.target.value) })} /></label>
+          </div>
+
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="panel-field">
               <span>باند سنی</span>
@@ -178,19 +194,11 @@ export function QuestionFormDialog({ question, open, saving, error, onClose, onS
             </label>
           </div>
 
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              className="size-4 accent-[var(--primary)]"
-              checked={form.active}
-              onChange={(event) => setForm({ ...form, active: event.target.checked })}
-            />
-            این سؤال در انتخاب آزمون فعال باشد
-          </label>
+          <p className="text-sm text-muted-foreground">سؤال پس از تأیید نهایی داور برای آزمون فعال می‌شود. ویرایش سؤال آن را دوباره به صف داوری می‌فرستد.</p>
 
           {touched && !valid && (
             <p role="alert" className="text-sm text-destructive">
-              کد، متن، بُعد و حداقل دو گزینه را کامل کنید.
+              کد، متن، بُعد، گزینه‌ها و پاسخ درست سؤال جدید را کامل کنید.
             </p>
           )}
           {error && (

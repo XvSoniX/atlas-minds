@@ -71,7 +71,8 @@ class ItemReviewServiceTest {
     void saveReviewCreatesNewReviewAndSavesHistorySnapshot() {
         UUID reviewerId = UUID.randomUUID();
         when(tenantAccessGuard.getCurrentUserId()).thenReturn(reviewerId);
-        when(reviewRepository.findByReviewerUserIdAndKindAndTargetIdAndTargetVersion(reviewerId, ReviewKind.ITEM, "ITEM-001", "1.0"))
+        UUID orgId = UUID.randomUUID();
+        when(reviewRepository.findByOrgIdAndReviewerUserIdAndKindAndTargetIdAndTargetVersion(orgId, reviewerId, ReviewKind.ITEM, "ITEM-001", "1.0"))
                 .thenReturn(Optional.empty());
 
         when(reviewRepository.saveAndFlush(any(ItemReview.class))).thenAnswer(inv -> {
@@ -81,7 +82,7 @@ class ItemReviewServiceTest {
         });
 
         SaveReviewRequest request = new SaveReviewRequest(
-                UUID.randomUUID(), "1.0", ReviewStatus.SUBMITTED, null, 4, false, false, false, "ACCEPT", "Good item", null
+                orgId, "1.0", ReviewStatus.SUBMITTED, null, 4, false, false, false, "KEEP", null, null
         );
 
         ItemReviewResponse response = itemReviewService.saveReview(ReviewKind.ITEM, "ITEM-001", request);
@@ -89,6 +90,36 @@ class ItemReviewServiceTest {
         assertThat(response.targetId()).isEqualTo("ITEM-001");
         assertThat(response.revision()).isEqualTo(1);
         verify(historyRepository).saveAndFlush(any(ItemReviewHistory.class));
+        var decision = org.mockito.ArgumentCaptor.forClass(ReviewResolution.class);
+        verify(resolutionRepository).saveAndFlush(decision.capture());
+        assertThat(decision.getValue().getAction()).isEqualTo(ResolutionAction.ACCEPTED);
+        assertThat(decision.getValue().isSyncPending()).isTrue();
+    }
+
+    @Test
+    void revisionDecisionRequiresComment() {
+        var request = new SaveReviewRequest(UUID.randomUUID(), "1", ReviewStatus.SUBMITTED, null,
+                3, false, false, false, "NEEDS_REVISION", "  ", null);
+        assertThatThrownBy(() -> itemReviewService.saveReview(ReviewKind.ITEM, "Q-1", request))
+                .isInstanceOf(ir.atlasminds.monolith.modules.consulting.application.exception.BusinessRuleException.class)
+                .hasMessageContaining("revision comment");
+    }
+
+    @Test
+    void draftDoesNotPublishQuestion() {
+        UUID reviewerId = UUID.randomUUID();
+        UUID orgId = UUID.randomUUID();
+        when(tenantAccessGuard.getCurrentUserId()).thenReturn(reviewerId);
+        when(reviewRepository.findByOrgIdAndReviewerUserIdAndKindAndTargetIdAndTargetVersion(orgId, reviewerId, ReviewKind.ITEM, "Q-1", "1"))
+                .thenReturn(Optional.empty());
+        when(reviewRepository.saveAndFlush(any(ItemReview.class))).thenAnswer(inv -> {
+            ItemReview review = inv.getArgument(0);
+            review.setId(UUID.randomUUID());
+            return review;
+        });
+        itemReviewService.saveReview(ReviewKind.ITEM, "Q-1", new SaveReviewRequest(orgId, "1", ReviewStatus.DRAFT, null,
+                3, false, false, false, "KEEP", null, null));
+        org.mockito.Mockito.verifyNoInteractions(resolutionRepository);
     }
 
     @Test
@@ -98,12 +129,12 @@ class ItemReviewServiceTest {
         existing.setId(UUID.randomUUID());
 
         when(tenantAccessGuard.getCurrentUserId()).thenReturn(reviewerId);
-        when(reviewRepository.findByReviewerUserIdAndKindAndTargetIdAndTargetVersion(reviewerId, ReviewKind.ITEM, "ITEM-001", "1.0"))
+        when(reviewRepository.findByOrgIdAndReviewerUserIdAndKindAndTargetIdAndTargetVersion(existing.getOrgId(), reviewerId, ReviewKind.ITEM, "ITEM-001", "1.0"))
                 .thenReturn(Optional.of(existing));
 
         // Client expected revision 1, but database is at revision 2
         SaveReviewRequest request = new SaveReviewRequest(
-                existing.getOrgId(), "1.0", ReviewStatus.SUBMITTED, 1, 4, false, false, false, null, null, null
+                existing.getOrgId(), "1.0", ReviewStatus.SUBMITTED, 1, 4, false, false, false, "KEEP", null, null
         );
 
         assertThatThrownBy(() -> itemReviewService.saveReview(ReviewKind.ITEM, "ITEM-001", request))
@@ -152,6 +183,20 @@ class ItemReviewServiceTest {
         assertThat(queue.get(2).cvi()).isEqualTo(1.0); // 2 out of 2 valid ratings >= 3
         assertThat(queue.get(2).validReviews()).isEqualTo(2);
         assertThat(queue.get(2).totalReviews()).isEqualTo(3);
+    }
+
+    @Test
+    void reviewQueueIsScopedToActiveOrganization() {
+        UUID orgId = UUID.randomUUID();
+        ItemReview review = new ItemReview(orgId, UUID.randomUUID(), ReviewKind.ITEM, "Q-1", "1", ReviewStatus.SUBMITTED,
+                "{\"relevance\":4}", 1);
+        when(reviewRepository.findByOrgIdAndKind(orgId, ReviewKind.ITEM)).thenReturn(List.of(review));
+
+        List<QueueItemResponse> queue = itemReviewService.getReviewQueue(orgId);
+
+        verify(tenantAccessGuard).requireActiveMember(orgId);
+        assertThat(queue).hasSize(1);
+        assertThat(queue.getFirst().targetId()).isEqualTo("Q-1");
     }
 
     @Test

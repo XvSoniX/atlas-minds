@@ -25,8 +25,8 @@ const QUEUE_TAG: Record<ReviewQueueName, string> = {
 }
 
 const AGE_BAND_TEXT: Record<string, string> = {
-  A: '۸–۱۱ سال',
-  B: '۱۱–۱۴ سال',
+  A: '۸–۱۲ سال',
+  B: '۱۲–۱۴ سال',
   C: '۱۴–۱۸ سال',
 }
 

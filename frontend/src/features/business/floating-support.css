@@ -1,0 +1,20 @@
+.floating-support {
+  position: fixed;
+  inset-inline-end: 1.5rem;
+  bottom: 1.5rem;
+  z-index: 50;
+  display: grid;
+  width: 3.5rem;
+  height: 3.5rem;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  color: #fff;
+  background: linear-gradient(135deg, #7854e9, #38bfc9);
+  box-shadow: 0 10px 28px rgb(75 52 146 / 30%);
+  cursor: pointer;
+}
+.floating-support:hover { transform: translateY(-2px); }
+.floating-support:focus-visible { outline: 3px solid var(--ring); outline-offset: 3px; }
+.floating-support svg { width: 1.6rem; height: 1.6rem; }
+.floating-support-dialog { max-width: 42rem; max-height: 85vh; overflow-y: auto; }

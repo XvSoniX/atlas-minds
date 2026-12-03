@@ -87,9 +87,10 @@ class ItemReviewControllerTest {
     @Test
     void getReviewQueueReturns200OkWithList() throws Exception {
         QueueItemResponse item = new QueueItemResponse("ITEM-01", "1.0", "CRITICAL", 0.75, 4, 3, 1);
-        when(reviewService.getReviewQueue()).thenReturn(List.of(item));
+        UUID orgId = UUID.randomUUID();
+        when(reviewService.getReviewQueue(orgId)).thenReturn(List.of(item));
 
-        mockMvc.perform(get("/api/v1/consulting/reviews/queue"))
+        mockMvc.perform(get("/api/v1/consulting/reviews/queue").param("orgId", orgId.toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].targetId").value("ITEM-01"))
                 .andExpect(jsonPath("$[0].priority").value("CRITICAL"))

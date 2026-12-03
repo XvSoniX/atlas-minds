@@ -23,6 +23,7 @@ import {
  * Mirrors ARASH-03 / AIDA-06; every path is defined once here.
  */
 export const CONSULTING_API = {
+  questions: '/api/v1/assessments/admin/questions',
   reviewQueue: '/api/v1/consulting/reviews/queue',
   review: (kind: ReviewKind, targetId: string) =>
     `/api/v1/consulting/reviews/${kind}/${encodeURIComponent(targetId)}`,
@@ -62,9 +63,6 @@ const asAction = (value: unknown): SuggestedAction => {
   const allowed: SuggestedAction[] = [
     'KEEP',
     'NEEDS_REVISION',
-    'NEEDS_EVIDENCE',
-    'READY_FOR_PILOT_REVIEW',
-    'HOLD',
     'DROP',
   ]
   return allowed.includes(value as SuggestedAction) ? (value as SuggestedAction) : 'KEEP'
@@ -97,13 +95,13 @@ function normalizeEntry(value: unknown, fallbackQueue: ReviewQueueName): ReviewQ
   )
   if (!targetId) return null
 
-  const queue = isQueueName(record.queue) ? record.queue : fallbackQueue
+  const queue = isQueueName(record.queue) ? record.queue : isQueueName(record.priority) ? record.priority : fallbackQueue
   const myReview = asRecord(record.myReview ?? record.my_review)
 
   return {
     kind: isReviewKind(record.kind) ? record.kind : 'ITEM',
     targetId,
-    targetVersion: asNumber(record.targetVersion ?? record.target_version, 1),
+    targetVersion: Number(record.targetVersion ?? record.target_version) || 1,
     queue,
     itemCode: asString(record.itemCode ?? record.item_code) || targetId,
     prompt: asString(record.prompt ?? record.text ?? record.stem, '—'),
@@ -113,7 +111,7 @@ function normalizeEntry(value: unknown, fallbackQueue: ReviewQueueName): ReviewQ
     ageBand: asString(record.ageBand ?? record.age_band) || undefined,
     dimension: asString(record.dimension ?? record.construct) || undefined,
     cvi: typeof record.cvi === 'number' ? record.cvi : null,
-    reviewerCount: asNumber(record.reviewerCount ?? record.reviewer_count, 0),
+    reviewerCount: asNumber(record.reviewerCount ?? record.reviewer_count ?? record.totalReviews, 0),
     myReview: myReview
       ? {
           status: asStatus(myReview.status),
@@ -165,11 +163,29 @@ export interface ReviewResolution {
 
 export const clinicianApi = {
   async reviewQueue(orgId: string, signal?: AbortSignal): Promise<ReviewQueueEntry[]> {
-    const payload = await panelRequest<unknown>(CONSULTING_API.reviewQueue, {
-      query: { orgId },
-      signal,
+    const [questions, reviews] = await Promise.all([
+      panelRequest<unknown>(CONSULTING_API.questions, { signal }),
+      panelRequest<unknown>(CONSULTING_API.reviewQueue, { query: { orgId }, signal }),
+    ])
+    const byCode = new Map(normalizeQueue(reviews).map((review) => [`${review.targetId}:${review.targetVersion}`, review]))
+    return asArray(questions).flatMap((value): ReviewQueueEntry[] => {
+      const question = asRecord(value)
+      const code = asString(question?.code)
+      if (!question || !code) return []
+      const review = byCode.get(`${code}:${asNumber(question.version, 1)}`)
+      return [{
+        kind: 'ITEM', targetId: code, targetVersion: asNumber(question.version, 1),
+        queue: review?.queue ?? 'UNREVIEWED', itemCode: code,
+        prompt: asString(question.content, '—'),
+        options: asArray(question.options).map((option) => asString(asRecord(option)?.text)),
+        ageBand: asNumber(question.min_age) < 12 ? 'A' : asNumber(question.min_age) < 14 ? 'B' : 'C',
+        reviewStatus: asString(question.review_status, 'PENDING') as ReviewQueueEntry['reviewStatus'],
+        minAge: asNumber(question.min_age, 8), maxAge: asNumber(question.max_age, 18),
+        dimension: Object.keys(asRecord(question.dimensions) ?? {})[0],
+        cvi: review?.cvi, reviewerCount: review?.reviewerCount,
+        myReview: review?.myReview ?? null,
+      }]
     })
-    return normalizeQueue(payload)
   },
 
   async saveReview(
@@ -179,7 +195,16 @@ export const clinicianApi = {
   ): Promise<ReviewSaveResponse> {
     const payload = await panelRequest<unknown>(CONSULTING_API.review(kind, targetId), {
       method: 'PUT',
-      body,
+      body: {
+        orgId: body.orgId,
+        targetVersion: String(body.targetVersion), status: body.status,
+        expectedRevision: body.revision || undefined,
+        relevance: body.payload.relevance,
+        outOfExpertise: body.payload.outOfScope,
+        deleteRecommended: body.payload.suggestedAction === 'DROP',
+        suggestedAction: body.payload.suggestedAction,
+        notes: body.payload.suggestedAction === 'NEEDS_REVISION' ? body.payload.note.trim() : '',
+      },
     })
     const record = asRecord(payload) ?? {}
     return {

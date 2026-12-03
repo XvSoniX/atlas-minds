@@ -15,7 +15,7 @@ export const AGE_BAND_LABEL: Record<AgeBand, string> = {
 export const SELECTION_TRACE_PATH = '/api/v1/internal/simulations/selection-trace'
 
 export interface SelectionTraceRequest {
-  seed: string
+  seed: number
   ageBand?: AgeBand
   count: number
 }
@@ -23,6 +23,7 @@ export interface SelectionTraceRequest {
 export interface TraceStep {
   order: number
   itemCode: string
+  prompt?: string
   dimension?: string
   ageBand?: string
   difficulty?: number
@@ -42,7 +43,7 @@ export interface TraceSummary {
 }
 
 export interface SelectionTraceResult {
-  seed: string
+  seed: number
   steps: TraceStep[]
   summary?: TraceSummary
   /** Always kept so an unexpected backend shape is still inspectable. */
@@ -84,10 +85,11 @@ function normalizeStep(rawStep: unknown, index: number): TraceStep {
   return {
     order: num(pick(step, ['order', 'step', 'index', 'sequence'])) ?? index + 1,
     itemCode:
-      str(pick(step, ['itemCode', 'item_code', 'code', 'targetId', 'target_id'])) ??
+      str(pick(step, ['question_code', 'itemCode', 'item_code', 'code', 'targetId', 'target_id'])) ??
       (num(step.selected_question_id) !== undefined ? String(step.selected_question_id) : undefined) ??
       str(pick(item, ['code', 'itemCode', 'item_code', 'id'])) ??
       `#${index + 1}`,
+    prompt: str(pick(step, ['question_content', 'content', 'prompt'])),
     dimension:
       str(pick(step, ['dimension', 'construct', 'trait'])) ?? str(pick(item, ['dimension'])),
     ageBand:
@@ -97,12 +99,13 @@ function normalizeStep(rawStep: unknown, index: number): TraceStep {
     information: num(
       pick(step, ['information', 'fisherInformation', 'fisher_information', 'info']),
     ),
-    theta: num(pick(step, ['theta', 'ability', 'estimatedTheta', 'estimated_theta'])),
+    theta: num(pick(step, ['theta', 'ability', 'estimatedTheta', 'estimated_theta'])) ??
+      (record(step.theta_after) ? Object.values(record(step.theta_after)!).reduce<number>((sum, value) => sum + (num(value) ?? 0), 0) / Object.keys(record(step.theta_after)!).length : undefined),
     reason: str(pick(step, ['reason', 'selectionReason', 'selection_reason', 'rationale'])),
   }
 }
 
-function normalizeResult(payload: unknown, fallbackSeed: string): SelectionTraceResult {
+function normalizeResult(payload: unknown, fallbackSeed: number): SelectionTraceResult {
   const root = record(payload) ?? {}
   const rawSteps = pick(root, ['steps', 'trace', 'items', 'selectedItems', 'selected_items'])
   const steps = Array.isArray(rawSteps) ? rawSteps.map(normalizeStep) : []
@@ -112,7 +115,7 @@ function normalizeResult(payload: unknown, fallbackSeed: string): SelectionTrace
     : undefined
 
   return {
-    seed: str(pick(root, ['seed'])) ?? fallbackSeed,
+    seed: num(pick(root, ['seed'])) ?? fallbackSeed,
     steps,
     summary: rawSummary
       ? {
@@ -156,7 +159,7 @@ export async function runSelectionTrace(
       'Accept-Language': 'fa',
     },
     body: JSON.stringify({
-      seed: Array.from(request.seed).reduce((hash, character) => ((hash * 31 + character.charCodeAt(0)) >>> 0), 0),
+      seed: request.seed,
       student_age: request.ageBand === 'A' ? 9 : request.ageBand === 'C' ? 16 : 12,
       max_questions: Math.min(20, Math.max(1, request.count)),
     }),

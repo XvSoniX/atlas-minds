@@ -44,3 +44,6 @@ databaseChangeLog:
   - include:
       file: changes/015-support-tickets.yaml
       relativeToChangelogFile: true
+  - include:
+      file: changes/016-student-deletion-requests.yaml
+      relativeToChangelogFile: true

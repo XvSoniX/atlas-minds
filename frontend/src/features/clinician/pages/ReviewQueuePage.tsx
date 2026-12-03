@@ -26,6 +26,16 @@ import {
 } from '../types'
 
 const faNumber = new Intl.NumberFormat('fa-IR')
+const AGE_GROUPS = [
+  { id: 'A', title: 'دبستان', min: 8, max: 12 },
+  { id: 'B', title: 'متوسطه اول', min: 12, max: 14 },
+  { id: 'C', title: 'متوسطه دوم', min: 14, max: 18 },
+] as const
+type AgeFilter = 'ALL' | (typeof AGE_GROUPS)[number]['id']
+export const matchesAge = (entry: ReviewQueueEntry, age: AgeFilter) => {
+  if (age === 'ALL') return true
+  return entry.ageBand === age
+}
 
 const QUEUE_TAG: Record<ReviewQueueName, string> = {
   CRITICAL: 'status-tag critical',
@@ -39,6 +49,7 @@ function ReviewWorkspace({ orgId }: { orgId: string }) {
   const { kind, targetId } = useParams<{ kind?: string; targetId?: string }>()
 
   const [filter, setFilter] = useState<'ALL' | ReviewQueueName>('ALL')
+  const [ageFilter, setAgeFilter] = useState<AgeFilter>('A')
   const [search, setSearch] = useState('')
   const [patches, setPatches] = useState<
     Record<string, { status: ReviewStatus; revision: number }>
@@ -68,14 +79,15 @@ function ReviewWorkspace({ orgId }: { orgId: string }) {
   )
 
   const selected = useMemo(
-    () => entries.find((entry) => entry.kind === kind && entry.targetId === targetId) ?? null,
-    [entries, kind, targetId],
+    () => entries.find((entry) => entry.kind === kind && entry.targetId === targetId && matchesAge(entry, ageFilter)) ?? null,
+    [entries, kind, targetId, ageFilter],
   )
 
   const visible = useMemo(() => {
     const needle = search.trim().toLowerCase()
     return entries.filter((entry) => {
       if (filter !== 'ALL' && entry.queue !== filter) return false
+      if (!matchesAge(entry, ageFilter)) return false
       if (!needle) return true
       return (
         entry.prompt.toLowerCase().includes(needle) ||
@@ -83,7 +95,7 @@ function ReviewWorkspace({ orgId }: { orgId: string }) {
         (entry.itemCode ?? '').toLowerCase().includes(needle)
       )
     })
-  }, [entries, filter, search])
+  }, [entries, filter, ageFilter, search])
 
   const grouped = useMemo(
     () =>
@@ -108,11 +120,11 @@ function ReviewWorkspace({ orgId }: { orgId: string }) {
       UNREVIEWED: 0,
       REVIEWED: 0,
     }
-    entries.forEach((entry) => {
+    entries.filter((entry) => matchesAge(entry, ageFilter)).forEach((entry) => {
       base[entry.queue] += 1
     })
     return base
-  }, [entries])
+  }, [entries, ageFilter])
 
   return (
     <div className="space-y-6">
@@ -148,12 +160,19 @@ function ReviewWorkspace({ orgId }: { orgId: string }) {
           <div className="panel-header">
             <div>
               <h2>صف داوری</h2>
-              <p>فیلتر صف و جستوجو در گویهها</p>
+              <p>فیلتر رده سنی، وضعیت و جست‌وجو در گویه‌ها</p>
             </div>
             <span className="age-tag">{faNumber.format(visible.length)} گویه</span>
           </div>
 
           <div className="queue-toolbar">
+            <details className="age-filter-accordion" open>
+              <summary>رده سنی سؤال‌ها <span>{ageFilter === 'ALL' ? 'همه سنین' : AGE_GROUPS.find((group) => group.id === ageFilter)?.title}</span></summary>
+              <div className="age-filter-options" role="group" aria-label="فیلتر رده سنی سؤال‌ها">
+                {AGE_GROUPS.map((group) => <button key={group.id} type="button" className={ageFilter === group.id ? 'selected' : undefined} aria-pressed={ageFilter === group.id} onClick={() => setAgeFilter(group.id)}>{group.title} ({faNumber.format(group.min)}–{faNumber.format(group.max)} سال) · {faNumber.format(entries.filter((entry) => matchesAge(entry, group.id)).length)}</button>)}
+                <button type="button" className={ageFilter === 'ALL' ? 'selected' : undefined} aria-pressed={ageFilter === 'ALL'} onClick={() => setAgeFilter('ALL')}>همه رده‌ها · {faNumber.format(entries.length)}</button>
+              </div>
+            </details>
             <label className="queue-search">
               <Search size={18} aria-hidden />
               <input
@@ -175,7 +194,7 @@ function ReviewWorkspace({ orgId }: { orgId: string }) {
                 aria-pressed={filter === 'ALL'}
                 onClick={() => setFilter('ALL')}
               >
-                همه ({faNumber.format(entries.length)})
+                همه ({faNumber.format(Object.values(counts).reduce((sum, count) => sum + count, 0))})
               </button>
               {REVIEW_QUEUE_ORDER.map((queue) => (
                 <button
@@ -197,7 +216,7 @@ function ReviewWorkspace({ orgId }: { orgId: string }) {
             onRetry={reload}
             isEmpty={!loading && !error && visible.length === 0}
             emptyTitle="صف داوری خالی است"
-            emptyHint="با رسیدن گویههای جدید، این فهرست بهروزرسانی میشود."
+            emptyHint="برای این رده سنی و وضعیت، گویه‌ای پیدا نشد. فیلترها را تغییر دهید."
             icon={Inbox}
           >
             <div className="review-list">
@@ -228,6 +247,7 @@ function ReviewWorkspace({ orgId }: { orgId: string }) {
                               {REVIEW_QUEUE_LABEL[entry.queue]}
                             </span>
                             {entry.itemCode && <span className="age-tag">{entry.itemCode}</span>}
+                            {entry.reviewStatus && <span className="age-tag">{entry.reviewStatus === 'ACCEPTED' ? 'تأییدشده' : entry.reviewStatus === 'NEEDS_REVISION' ? 'نیازمند بازبینی' : entry.reviewStatus === 'REJECTED' ? 'ردشده' : 'در انتظار تصمیم'}</span>}
                             {entry.dimension && (
                               <span className="age-tag">{dimensionLabel(entry.dimension)}</span>
                             )}
@@ -251,9 +271,13 @@ function ReviewWorkspace({ orgId }: { orgId: string }) {
         <PanelCard className="panel-split-main">
           {selected ? (
             <ItemReviewForm
-              key={`${selected.kind}:${selected.targetId}:${selected.myReview?.revision ?? 0}`}
+              orgId={orgId}
+              key={`${selected.kind}:${selected.targetId}:${selected.targetVersion}`}
               entry={selected}
-              onSaved={(revision, status) => patchEntry(selected, revision, status)}
+              onSaved={(revision, status) => {
+                patchEntry(selected, revision, status)
+                if (status === 'SUBMITTED') reload()
+              }}
               onConflict={reload}
             />
           ) : (

@@ -24,6 +24,7 @@ interface AdminNavItem {
 const ADMIN_NAV: AdminNavItem[] = [
   { label: 'داشبورد', to: ROUTE_PATHS.ADMIN, icon: LayoutDashboard, end: true },
   { label: 'بانک سؤالات', to: ROUTE_PATHS.ADMIN_QUESTIONS, icon: BookOpenCheck },
+  { label: 'مدیریت دانش‌آموزان', to: ROUTE_PATHS.ADMIN_STUDENTS, icon: UserRound },
   { label: 'آزمایشگاه انتخاب سؤال', to: ROUTE_PATHS.ADMIN_SELECTION_LAB, icon: FlaskConical },
   { label: 'پروفایل کاربری', to: ROUTE_PATHS.PROFILE, icon: UserRound },
 ]

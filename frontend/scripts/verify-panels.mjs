@@ -14,6 +14,8 @@ import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 import React from 'react'
 import ReactDOMServer from 'react-dom/server'
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
 import { JSDOM } from 'jsdom'
 
 const dom = new JSDOM('<!DOCTYPE html><html><body><div id="root"></div></body></html>', {
@@ -30,6 +32,7 @@ global.Node = dom.window.Node
 global.getComputedStyle = dom.window.getComputedStyle.bind(dom.window)
 global.MutationObserver = dom.window.MutationObserver
 global.CustomEvent = dom.window.CustomEvent
+global.IS_REACT_ACT_ENVIRONMENT = true
 
 const frontendRoot = fileURLToPath(new URL('..', import.meta.url))
 const vite = await createServer({
@@ -84,6 +87,27 @@ try {
     )
     assert(typeof html === 'string', `render did not throw for ${entry}`)
     console.log(`  ✓ renders without throwing: ${entry}`)
+  }
+
+  const router = createAppRouter(appRoutes, { initialEntries: ['/'] })
+  const root = createRoot(document.getElementById('root'))
+  try {
+    await act(async () => root.render(React.createElement(AppProvider, null, React.createElement(AppRouter, { router }))))
+    assert.equal(document.querySelector('.landing-pill')?.getAttribute('href'), '/login')
+    assert(document.querySelector('.floating-support'), 'floating support is available on landing')
+    const message = document.querySelector('.landing-strip p')
+    assert(message?.textContent?.includes('هزاران نوجوان'))
+    await act(async () => document.querySelector('[aria-label="نمایش پیام 2"]').click())
+    assert(message?.textContent?.includes('شناخت احساسات'))
+    await act(async () => document.querySelector('[aria-label="نمایش پیام 3"]').click())
+    assert(message?.textContent?.includes('هر دانش‌آموز'))
+    await act(async () => router.navigate('/profile'))
+    assert.equal(router.state.location.pathname, '/login')
+    assert(document.querySelector('.floating-support'), 'floating support is available on login')
+    console.log('  ✓ anonymous profile, floating support and landing messages')
+  } finally {
+    await act(async () => root.unmount())
+    await router.dispose()
   }
 
   console.log('\nPANEL ROUTE VERIFICATION PASSED')

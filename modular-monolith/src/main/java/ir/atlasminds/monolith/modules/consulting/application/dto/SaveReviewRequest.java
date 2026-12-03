@@ -7,7 +7,7 @@ import jakarta.validation.constraints.NotNull;
 import java.util.UUID;
 
 public record SaveReviewRequest(
-        UUID orgId,
+        @NotNull(message = "Organization is required") UUID orgId,
 
         @NotBlank(message = "Target version is required")
         String targetVersion,

@@ -16,6 +16,10 @@ export interface Student {
   id: string; schoolId: string; schoolName: string; firstName: string; lastName: string
   nationalId: string; birthDateJalali: string | null; active: boolean
 }
+export interface StudentDeletionRequest {
+  id: string; studentId: string; schoolId: string; studentName: string; reason: string
+  status: 'PENDING' | 'APPROVED' | 'REJECTED'; reviewNote: string | null; createdAt: string
+}
 export interface Transfer {
   id: string; studentId: string; status: string; sourceSchoolId: string; destinationSchoolId: string
   studentFirstName: string; studentLastName: string; sourceSchoolName: string; destinationSchoolName: string

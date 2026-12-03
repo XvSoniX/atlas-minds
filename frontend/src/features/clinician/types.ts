@@ -26,15 +26,12 @@ export const RELEVANCE_LABEL: Record<RelevanceScore, string> = {
 }
 
 export type SuggestedAction =
-  'KEEP' | 'NEEDS_REVISION' | 'NEEDS_EVIDENCE' | 'READY_FOR_PILOT_REVIEW' | 'HOLD' | 'DROP'
+  'KEEP' | 'NEEDS_REVISION' | 'DROP'
 
 export const ACTION_LABEL: Record<SuggestedAction, string> = {
   KEEP: 'حفظ گویه',
   NEEDS_REVISION: 'نیازمند بازنگری',
-  NEEDS_EVIDENCE: 'نیازمند شواهد بیشتر',
-  READY_FOR_PILOT_REVIEW: 'آمادهٔ پایلوت',
-  HOLD: 'متوقف تا تصمیم بعدی',
-  DROP: 'حذف گویه',
+  DROP: 'رد گویه',
 }
 
 export interface ItemReviewPayload {
@@ -61,6 +58,9 @@ export interface ReviewQueueEntry {
   prompt: string
   options: string[]
   ageBand?: string
+  reviewStatus?: 'PENDING' | 'ACCEPTED' | 'NEEDS_REVISION' | 'REJECTED'
+  minAge?: number
+  maxAge?: number
   dimension?: string
   /** Content validity index: share of valid reviewers scoring relevance 3–4. */
   cvi?: number | null
@@ -69,6 +69,7 @@ export interface ReviewQueueEntry {
 }
 
 export interface ReviewSaveRequest {
+  orgId: string
   targetVersion: number
   status: ReviewStatus
   revision: number

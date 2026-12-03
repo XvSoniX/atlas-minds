@@ -460,6 +460,47 @@
   color: var(--mut);
 }
 
+.clinician-page .age-filter-accordion {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.08);
+  padding: 10px 14px;
+}
+
+.clinician-page .age-filter-accordion summary {
+  cursor: pointer;
+  font-weight: 700;
+  list-style-position: inside;
+}
+
+.clinician-page .age-filter-accordion summary span {
+  margin-inline-start: 8px;
+  color: var(--mut);
+  font-size: 12px;
+}
+
+.clinician-page .age-filter-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.clinician-page .age-filter-options button {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 7px 11px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.clinician-page .age-filter-options button.selected {
+  border-color: transparent;
+  background: linear-gradient(110deg, #8055ee, #38a8e9);
+  color: white;
+}
+
 .clinician-page .queue-search input {
   width: 100%;
   min-width: 0;

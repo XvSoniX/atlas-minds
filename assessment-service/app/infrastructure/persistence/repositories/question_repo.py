@@ -119,7 +119,8 @@ class QuestionRepository:
             .where(
                 ProfileQuestionAssociationModel.profile_id == profile_id,
                 ProfileQuestionAssociationModel.is_active == True,
-                QuestionModel.is_active == True
+                QuestionModel.is_active == True,
+                QuestionModel.review_status == "ACCEPTED"
             )
             .order_by(QuestionModel.id.asc())
         )

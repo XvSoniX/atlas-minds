@@ -4,7 +4,6 @@ import {
   ChevronLeft,
   LayoutDashboard,
   LogOut,
-  Settings,
   Sparkles,
   UserRound,
   UsersRound,
@@ -34,7 +33,6 @@ interface NavItem {
 
 const PERSONAL_NAV: NavItem[] = [
   { label: 'میز کار من', to: '/workspace', icon: LayoutDashboard, end: true },
-  { label: 'داشبورد', to: ROUTE_PATHS.HOME, icon: LayoutDashboard, end: true },
   { label: 'پروفایل من', to: ROUTE_PATHS.PROFILE, icon: UserRound, end: true },
 ]
 
@@ -42,19 +40,25 @@ const PANEL_NAV: NavItem[] = [
   { label: 'بررسی درخواست‌ها', to: '/workspace#admin-review', icon: BoardIcon, roles: ['ADMIN'] },
   { label: 'مدیریت سازمان‌ها', to: '/workspace#organizations', icon: BoardIcon, roles: ['SCHOOL_MANAGER', 'CLINIC_MANAGER'] },
   { label: 'فرزندان و آزمون‌ها', to: '/workspace#children', icon: UsersRound, roles: ['PARENT'] },
-  { label: 'میز کار مشاور', to: ROUTE_PATHS.CLINICIAN, icon: CompanionIcon, end: true, roles: ['COUNSELOR', 'CLINIC_MANAGER', 'ADMIN'] },
+  { label: 'میز کار مشاور', to: ROUTE_PATHS.CLINICIAN, icon: CompanionIcon, end: true, roles: ['COUNSELOR', 'CLINIC_MANAGER'] },
   { label: 'پنل مدیریت', to: ROUTE_PATHS.ADMIN, icon: BoardIcon, end: true, roles: ['ADMIN'] },
   { label: 'بانک سؤالات', to: ROUTE_PATHS.ADMIN_QUESTIONS, icon: CubeIcon, roles: ['ADMIN'] },
-  { label: 'داوری سؤالات', to: ROUTE_PATHS.CLINICIAN_REVIEWS, icon: ChecksIcon, roles: ['COUNSELOR', 'CLINIC_MANAGER', 'ADMIN'] },
-  { label: 'کارنامه‌ها', to: '/workspace#clinical-reports', icon: MedalIcon, roles: ['COUNSELOR', 'CLINIC_MANAGER', 'ADMIN'] },
+  { label: 'مدیریت دانش‌آموزان', to: ROUTE_PATHS.ADMIN_STUDENTS, icon: UsersRound, roles: ['ADMIN'] },
+  { label: 'داوری سؤالات', to: ROUTE_PATHS.CLINICIAN_REVIEWS, icon: ChecksIcon, roles: ['COUNSELOR', 'CLINIC_MANAGER'] },
+  { label: 'کارنامه‌ها', to: '/workspace#clinical-reports', icon: MedalIcon, roles: ['COUNSELOR', 'CLINIC_MANAGER'] },
   {
     label: 'آزمایشگاه انتخاب سؤال',
-    to: ROUTE_PATHS.SELECTION_LAB,
+    to: ROUTE_PATHS.ADMIN_SELECTION_LAB,
     icon: WandIcon,
-    match: 'selection-lab',
-    roles: ['COUNSELOR', 'CLINIC_MANAGER', 'ADMIN'],
+    roles: ['ADMIN'],
   },
+  { label: 'آزمایشگاه انتخاب سؤال', to: ROUTE_PATHS.CLINICIAN_SELECTION_LAB, icon: WandIcon, roles: ['COUNSELOR', 'CLINIC_MANAGER'] },
 ]
+
+export function panelNavForRoles(roles: string[]): NavItem[] {
+  const activeRoles = roles.includes('ADMIN') ? ['ADMIN'] : roles
+  return PANEL_NAV.filter((item) => item.roles?.some((role) => activeRoles.includes(role)))
+}
 
 function isItemActive(item: NavItem, pathname: string, hash: string) {
   if (item.to.includes('#')) return `${pathname}${hash}` === item.to
@@ -81,8 +85,8 @@ function NavItemLink({ item, active }: { item: NavItem; active: boolean }) {
 export function AppSidebar() {
   const { pathname, hash } = useLocation()
   const navigate = useNavigate()
-  const { hasRole, logout, status } = useAuth()
-  const visiblePanels = PANEL_NAV.filter((item) => item.roles && hasRole(...item.roles))
+  const { user, logout, status } = useAuth()
+  const visiblePanels = panelNavForRoles(user?.roles ?? [])
   return (
     <aside className="profile-sidebar glass">
       <Link to={ROUTE_PATHS.HOME} className="profile-brand" aria-label="بازگشت به خانه">
@@ -97,11 +101,6 @@ export function AppSidebar() {
         <Link to={`${ROUTE_PATHS.PROFILE}#account-info`} className="profile-menu-item">
           <UsersRound />
           <span>اطلاعات حساب</span>
-          <ChevronLeft className="menu-chevron" aria-hidden />
-        </Link>
-        <Link to={`${ROUTE_PATHS.PROFILE}#help`} className="profile-menu-item">
-          <Settings />
-          <span>تنظیمات</span>
           <ChevronLeft className="menu-chevron" aria-hidden />
         </Link>
 

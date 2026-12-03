@@ -89,10 +89,10 @@ export default function QuestionBankPage() {
     try {
       if (editing) {
         await adminApi.updateQuestion(editing.id, value)
-        setNotice({ tone: 'ok', text: 'تغییرات سؤال ذخیره شد.' })
+        setNotice({ tone: 'ok', text: 'تغییرات سؤال ذخیره شد و منتظر داوری دوباره است.' })
       } else {
         await adminApi.createQuestion(value)
-        setNotice({ tone: 'ok', text: 'سؤال جدید به بانک اضافه شد.' })
+        setNotice({ tone: 'ok', text: 'سؤال جدید به بانک اضافه شد و منتظر داوری است.' })
       }
       setDialogOpen(false)
       reload()
@@ -254,7 +254,7 @@ export default function QuestionBankPage() {
                                 : 'question-status is-draft'
                             }
                           >
-                            {question.active ? 'فعال' : 'غیرفعال'}
+                            {question.reviewStatus === 'ACCEPTED' ? (question.active ? 'تأییدشده · فعال' : 'تأییدشده · غیرفعال') : question.reviewStatus === 'NEEDS_REVISION' ? 'نیازمند بازبینی' : question.reviewStatus === 'REJECTED' ? 'ردشده' : 'در انتظار داوری'}
                           </span>
                         </td>
                         <td>
@@ -269,7 +269,7 @@ export default function QuestionBankPage() {
                             </button>
                             <button
                               type="button"
-                              disabled={busyId === question.id}
+                              disabled={busyId === question.id || question.reviewStatus !== 'ACCEPTED'}
                               aria-label={`${question.active ? 'غیرفعال‌سازی' : 'فعال‌سازی'} ${question.code}`}
                               onClick={() => toggleActive(question)}
                             >

@@ -58,13 +58,14 @@ async def test_student_cannot_list_or_create_questions(admin_client: AsyncClient
 
 
 @pytest.mark.asyncio
-async def test_admin_creates_active_question_without_leaking_the_key(admin_client: AsyncClient):
+async def test_admin_creates_pending_question_without_leaking_the_key(admin_client: AsyncClient):
     app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser("admin-1", ["ROLE_ADMIN"])
     created = await admin_client.post("/api/v1/assessments/admin/questions", json=_payload())
     assert created.status_code == 201
     body = created.json()
-    assert body["is_active"] is True
-    assert body["status"] == "PUBLISHED"
+    assert body["is_active"] is False
+    assert body["review_status"] == "PENDING"
+    assert body["status"] == "DRAFT"
     assert body["content"] == "کدام کارت بعد از دو گام است؟"
     assert body["min_age"] == 8
     assert body["max_age"] == 12
@@ -79,8 +80,32 @@ async def test_admin_creates_active_question_without_leaking_the_key(admin_clien
 
     inactive = rows[0]["id"]
     activated = await admin_client.post(f"/api/v1/assessments/admin/questions/{inactive}/activate")
-    assert activated.status_code == 200
-    assert activated.json()["is_active"] is True
+    assert activated.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_admin_updates_version_and_toggles_active_without_leaking_answer(admin_client: AsyncClient):
+    app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser("admin-1", ["ROLE_ADMIN"])
+    created = await admin_client.post("/api/v1/assessments/admin/questions", json=_payload())
+    assert created.status_code == 201
+    question_id = created.json()["id"]
+    update = _payload()
+    update.pop("correct_answer")
+    update["content"] = "متن بازبینی‌شده"
+    edited = await admin_client.put(f"/api/v1/assessments/admin/questions/{question_id}", json=update)
+    assert edited.status_code == 200
+    assert edited.json()["version"] == 2
+    assert edited.json()["content"] == "متن بازبینی‌شده"
+    assert edited.json()["review_status"] == "PENDING"
+    assert "correct_answer" not in edited.text
+
+    disabled = await admin_client.put(f"/api/v1/assessments/admin/questions/{question_id}/active", json={"active": False})
+    assert disabled.status_code == 200
+    assert disabled.json()["is_active"] is False
+    listed = await admin_client.get("/api/v1/assessments/admin/questions")
+    assert listed.json()[0]["version"] == 2
+    assert listed.json()[0]["is_active"] is False
+    assert "correct_answer" not in listed.text
 
 
 @pytest.mark.asyncio
@@ -136,6 +161,7 @@ async def test_age_band_filter_and_review_sync_transitions(admin_client: AsyncCl
     assert rev.status_code == 200
     assert rev.json()["is_active"] is False
     assert rev.json()["status"] == "DRAFT"
+    assert rev.json()["review_status"] == "NEEDS_REVISION"
 
     # Sync ACCEPTED -> active + PUBLISHED
     acc = await admin_client.post(
@@ -146,3 +172,4 @@ async def test_age_band_filter_and_review_sync_transitions(admin_client: AsyncCl
     assert acc.status_code == 200
     assert acc.json()["is_active"] is True
     assert acc.json()["status"] == "PUBLISHED"
+    assert acc.json()["review_status"] == "ACCEPTED"

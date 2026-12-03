@@ -31,7 +31,7 @@ const faNumber = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 2 })
 const formatNumber = (value: number | undefined) =>
   value === undefined ? '—' : faNumber.format(value)
 
-const randomSeed = () => Math.random().toString(36).slice(2, 10)
+const randomSeed = () => String(Math.floor(Math.random() * 1_000_000_000))
 
 export default function SelectionLab() {
   const [seed, setSeed] = useState(randomSeed)
@@ -43,11 +43,15 @@ export default function SelectionLab() {
 
   const run = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (!/^[0-9]+$/.test(seed) || !Number.isSafeInteger(Number(seed))) {
+      setError('Seed باید فقط شامل عدد باشد.')
+      return
+    }
     setRunning(true)
     setError(undefined)
     try {
       const response = await runSelectionTrace({
-        seed: seed.trim() || randomSeed(),
+        seed: Number(seed),
         ageBand: ageBand || undefined,
         count: Math.min(Math.max(count, 1), 20),
       })
@@ -85,9 +89,12 @@ export default function SelectionLab() {
             <span className="flex items-center gap-2">
               <Input
                 dir="ltr"
+                inputMode="numeric"
+                pattern="[0-9]+"
+                required
                 value={seed}
-                onChange={(event) => setSeed(event.target.value)}
-                placeholder="alpha-7f3c"
+                onChange={(event) => setSeed(event.target.value.replace(/[^0-9]/g, ''))}
+                placeholder="123456"
               />
               <Button
                 type="button"
@@ -152,7 +159,7 @@ export default function SelectionLab() {
       {result && result.steps.length > 0 && (
         <>
           <div className="panel-stats">
-            <StatCard label="Seed" value={result.seed} icon={Dice5} tone="purple" />
+            <StatCard label="Seed" value={String(result.seed)} icon={Dice5} tone="purple" />
             <StatCard
               label="گویههای انتخابشده"
               value={faNumber.format(result.summary?.stepCount ?? result.steps.length)}
@@ -214,7 +221,7 @@ export default function SelectionLab() {
                     <tr key={`${step.order}-${step.itemCode}`}>
                       <td className="tabular-nums">{faNumber.format(step.order)}</td>
                       <td dir="ltr" className="font-mono text-xs">
-                        {step.itemCode}
+                        {step.itemCode}{step.prompt && <span dir="rtl" className="mt-1 block max-w-xs font-sans text-foreground">{step.prompt}</span>}
                       </td>
                       <td>{step.dimension ? sharedDimensionLabel(step.dimension) : '—'}</td>
                       <td>

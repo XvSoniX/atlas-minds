@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link } from 'react-router'
 import { ArrowRight, Lightbulb, Trophy, User } from 'lucide-react'
 import { Brand } from '@/components/brand'
@@ -50,15 +51,22 @@ const CARDS = [
   },
 ]
 
+const COMMUNITY_MESSAGES = [
+  'هزاران نوجوان در مسیر کشف استعدادهایشان همراه ما هستند!',
+  'شناخت احساسات، اولین قدم برای رشد و آرامش دانش‌آموز است.',
+  'هر دانش‌آموز با سرعت و توانایی‌های ویژهٔ خودش رشد می‌کند.',
+]
+
 export function LandingView() {
   const { status } = useAuth()
+  const [messageIndex, setMessageIndex] = useState(0)
   return (
     <GlassBackdrop className="landing" shapes>
       <LandingDecor />
 
       <div className="landing-page" data-slot="landing-view">
         <header className="landing-header">
-          <Link to={ROUTE_PATHS.PROFILE} className="landing-pill glass">
+          <Link to={status === 'authenticated' ? ROUTE_PATHS.PROFILE : ROUTE_PATHS.LOGIN} className="landing-pill glass">
             <User aria-hidden="true" />
             {status === 'authenticated' ? 'پروفایل کاربری' : 'پروفایل'}
           </Link>
@@ -114,11 +122,13 @@ export function LandingView() {
         <section className="landing-strip glass" aria-label="جامعه کاربران">
           <CommunityIcon className="landing-strip-icon" />
           <span className="landing-strip-divider" aria-hidden="true" />
-          <p>هزاران نوجوان در مسیر کشف استعدادهایشان همراه ما هستند!</p>
-          <div className="landing-dots" aria-hidden="true">
-            <i />
-            <i />
-            <i />
+          <p aria-live="polite">{COMMUNITY_MESSAGES[messageIndex]}</p>
+          <div className="landing-dots" aria-label="پیام‌های جامعه کاربران">
+            {COMMUNITY_MESSAGES.map((message, index) => (
+              <button key={message} type="button" className={index === messageIndex ? 'active' : ''}
+                aria-label={`نمایش پیام ${index + 1}`} aria-pressed={index === messageIndex}
+                onClick={() => setMessageIndex(index)} />
+            ))}
           </div>
         </section>
       </div>
