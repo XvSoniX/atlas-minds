@@ -1,0 +1,14 @@
+databaseChangeLog:
+  - changeSet:
+      id: 009-business-organization-projections
+      author: atlasminds
+      changes:
+        - createTable:
+            tableName: business_organization_projections
+            columns:
+              - column:
+                  name: organization_id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    nullable: false

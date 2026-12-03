@@ -103,6 +103,8 @@ class StartAssessmentService:
             ],
             "presented_questions": [],
             "selection_logs": [],
+            "school_id": command.school_id,
+            "school_name": command.school_name,
         }
 
         # 5. Resolve Algorithm and Question Bank Versions

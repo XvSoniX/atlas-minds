@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react'
-import { Link, useLocation } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import {
   ChevronLeft,
   LayoutDashboard,
@@ -19,6 +19,7 @@ import {
   WandIcon,
 } from '@/components/atlas/panel-icons'
 import { ROUTE_PATHS } from '@/config'
+import { useAuth } from '@/features/auth'
 import '@/styles/profile.css'
 
 interface NavItem {
@@ -28,28 +29,35 @@ interface NavItem {
   end?: boolean
   /** Extra path fragment that also counts as this item, e.g. the per-panel selection lab. */
   match?: string
+  roles?: string[]
 }
 
 const PERSONAL_NAV: NavItem[] = [
+  { label: 'میز کار من', to: '/workspace', icon: LayoutDashboard, end: true },
   { label: 'داشبورد', to: ROUTE_PATHS.HOME, icon: LayoutDashboard, end: true },
   { label: 'پروفایل من', to: ROUTE_PATHS.PROFILE, icon: UserRound, end: true },
 ]
 
 const PANEL_NAV: NavItem[] = [
-  { label: 'میز کار مشاور', to: ROUTE_PATHS.CLINICIAN, icon: CompanionIcon, end: true },
-  { label: 'پنل مدیریت', to: ROUTE_PATHS.ADMIN, icon: BoardIcon, end: true },
-  { label: 'بانک سؤالات', to: ROUTE_PATHS.ADMIN_QUESTIONS, icon: CubeIcon },
-  { label: 'داوری سؤالات', to: ROUTE_PATHS.CLINICIAN_REVIEWS, icon: ChecksIcon },
-  { label: 'کارنامه‌ها', to: ROUTE_PATHS.CLINICIAN_REPORTS, icon: MedalIcon },
+  { label: 'بررسی درخواست‌ها', to: '/workspace#admin-review', icon: BoardIcon, roles: ['ADMIN'] },
+  { label: 'مدیریت سازمان‌ها', to: '/workspace#organizations', icon: BoardIcon, roles: ['SCHOOL_MANAGER', 'CLINIC_MANAGER'] },
+  { label: 'فرزندان و آزمون‌ها', to: '/workspace#children', icon: UsersRound, roles: ['PARENT'] },
+  { label: 'میز کار مشاور', to: ROUTE_PATHS.CLINICIAN, icon: CompanionIcon, end: true, roles: ['COUNSELOR', 'CLINIC_MANAGER', 'ADMIN'] },
+  { label: 'پنل مدیریت', to: ROUTE_PATHS.ADMIN, icon: BoardIcon, end: true, roles: ['ADMIN'] },
+  { label: 'بانک سؤالات', to: ROUTE_PATHS.ADMIN_QUESTIONS, icon: CubeIcon, roles: ['ADMIN'] },
+  { label: 'داوری سؤالات', to: ROUTE_PATHS.CLINICIAN_REVIEWS, icon: ChecksIcon, roles: ['COUNSELOR', 'CLINIC_MANAGER', 'ADMIN'] },
+  { label: 'کارنامه‌ها', to: '/workspace#clinical-reports', icon: MedalIcon, roles: ['COUNSELOR', 'CLINIC_MANAGER', 'ADMIN'] },
   {
     label: 'آزمایشگاه انتخاب سؤال',
     to: ROUTE_PATHS.SELECTION_LAB,
     icon: WandIcon,
     match: 'selection-lab',
+    roles: ['COUNSELOR', 'CLINIC_MANAGER', 'ADMIN'],
   },
 ]
 
-function isItemActive(item: NavItem, pathname: string) {
+function isItemActive(item: NavItem, pathname: string, hash: string) {
+  if (item.to.includes('#')) return `${pathname}${hash}` === item.to
   if (item.match && pathname.includes(item.match)) return true
   if (item.end) return pathname === item.to
   return pathname === item.to || pathname.startsWith(`${item.to}/`)
@@ -71,7 +79,10 @@ function NavItemLink({ item, active }: { item: NavItem; active: boolean }) {
  * content on the right changes between the profile and the panels.
  */
 export function AppSidebar() {
-  const { pathname } = useLocation()
+  const { pathname, hash } = useLocation()
+  const navigate = useNavigate()
+  const { hasRole, logout, status } = useAuth()
+  const visiblePanels = PANEL_NAV.filter((item) => item.roles && hasRole(...item.roles))
   return (
     <aside className="profile-sidebar glass">
       <Link to={ROUTE_PATHS.HOME} className="profile-brand" aria-label="بازگشت به خانه">
@@ -81,7 +92,7 @@ export function AppSidebar() {
       <nav className="profile-menu" aria-label="منوی کاربری">
         <span className="profile-menu-group">فضای شخصی</span>
         {PERSONAL_NAV.map((item) => (
-          <NavItemLink key={item.to} item={item} active={isItemActive(item, pathname)} />
+          <NavItemLink key={item.to} item={item} active={isItemActive(item, pathname, hash)} />
         ))}
         <Link to={`${ROUTE_PATHS.PROFILE}#account-info`} className="profile-menu-item">
           <UsersRound />
@@ -94,12 +105,13 @@ export function AppSidebar() {
           <ChevronLeft className="menu-chevron" aria-hidden />
         </Link>
 
-        <span className="profile-menu-group">پنل‌ها</span>
-        {PANEL_NAV.map((item) => (
-          <NavItemLink key={item.to} item={item} active={isItemActive(item, pathname)} />
+        {visiblePanels.length > 0 && <span className="profile-menu-group">پنل‌ها</span>}
+        {visiblePanels.map((item) => (
+          <NavItemLink key={item.to} item={item} active={isItemActive(item, pathname, hash)} />
         ))}
       </nav>
 
+      {status === 'authenticated' ? <button type="button" className="profile-logout" onClick={() => { void logout(); navigate('/login', { replace: true }) }}><LogOut /> خروج از حساب</button> : <Link to="/login" className="profile-logout"><LogOut /> ورود به حساب</Link>}
       <div className="profile-sidebar-note">
         <span className="sidebar-note-icon">
           <Sparkles />
@@ -107,9 +119,6 @@ export function AppSidebar() {
         <strong>مسیر کشف توانایی‌ها</strong>
         <p>هر قدم کوچک، شروع یک پیشرفت بزرگ است.</p>
       </div>
-      <Link to={ROUTE_PATHS.HOME} className="profile-logout">
-        <LogOut /> بازگشت به خانه
-      </Link>
     </aside>
   )
 }

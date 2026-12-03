@@ -46,7 +46,7 @@ class AuthMigrationIntegrationTest extends IsolatedAuthTest {
             roleRepository.saveAndFlush(RoleEntity.create("ROLE_USER", "User", Instant.now()));
         }
         String credentials = """
-                {"identifier":"migration@example.com","identifierType":"EMAIL","password":"example-password"}
+                {"identifier":"migration-user","identifierType":"USERNAME","password":"example-password"}
                 """;
         mvc.perform(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON).content(credentials))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("PENDING_VERIFICATION"))
@@ -71,7 +71,7 @@ class AuthMigrationIntegrationTest extends IsolatedAuthTest {
         mvc.perform(get("/api/v1/auth/roles/me").header("Authorization", "Bearer " + accessToken))
                 .andExpect(status().isOk());
         mvc.perform(get("/api/v1/users/by-auth-id/" + jwt.getSubject()).header("Authorization", "Bearer " + accessToken))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/auth/admin/roles").header("Authorization", "Bearer " + accessToken))
                 .andExpect(status().isForbidden());
         String refreshed = mvc.perform(post("/api/v1/auth/refresh").contentType(MediaType.APPLICATION_JSON)

@@ -244,9 +244,22 @@ async def test_workflow_orchestrator_abandon(db_session: AsyncSession, seeded_da
 # ---------------------------------------------------------------------------
 
 @pytest.fixture
-def test_client(db_session: AsyncSession):
+def test_client(db_session: AsyncSession, monkeypatch):
     """Configures async test client with dependency overrides."""
-    current_test_user = {"id": "student-api-01", "roles": ["ROLE_STUDENT"]}
+    current_test_user = {"id": "student-api-01", "roles": ["ROLE_PARENT"]}
+    child_id = "11111111-1111-4111-8111-111111111111"
+    payment_id = "44444444-4444-4444-8444-444444444444"
+    from app.infrastructure.persistence.models.payment import AssessmentPaymentModel
+    db_session.add(AssessmentPaymentModel(id=payment_id, student_id=child_id, parent_id=current_test_user["id"],
+        school_id="school-1", school_name="School", price=100, amount=100, discount_percent=0, status="PAID"))
+
+    async def fake_child_context(student_id, credentials):
+        if current_test_user["id"] == "different-attacker" or student_id != child_id:
+            from fastapi import HTTPException
+            raise HTTPException(status_code=403, detail="Forbidden")
+        return {"studentId": child_id, "age": 15, "status": "PAYMENT_APPROVED", "schoolId": "school-1", "schoolName": "School"}
+
+    monkeypatch.setattr("app.api.v1.endpoints.assessments.child_context", fake_child_context)
 
     async def override_get_db():
         yield db_session
@@ -257,7 +270,13 @@ def test_client(db_session: AsyncSession):
     app.dependency_overrides[get_db_session] = override_get_db
     app.dependency_overrides[get_current_user] = override_get_current_user
 
-    client = AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
+    class AssessmentTestClient(AsyncClient):
+        async def post(self, url, **kwargs):
+            if url == "/api/v1/assessments/start" and "json" in kwargs:
+                kwargs["json"] = {"payment_id": payment_id, **kwargs["json"]}
+            return await super().post(url, **kwargs)
+
+    client = AssessmentTestClient(transport=ASGITransport(app=app), base_url="http://test", headers={"Authorization": "Bearer test"})
     yield client, current_test_user
 
     app.dependency_overrides.clear()
@@ -271,7 +290,7 @@ async def test_api_start_assessment(test_client, seeded_data):
     response = await client.post(
         "/api/v1/assessments/start",
         json={
-            "age": 15,
+            "student_id": "11111111-1111-4111-8111-111111111111",
             "profile_code": profile.code,
         }
     )
@@ -279,9 +298,185 @@ async def test_api_start_assessment(test_client, seeded_data):
     assert response.status_code == 201
     data = response.json()
     assert "session_id" in data
-    assert data["student_id"] == user["id"]
+    assert data["student_id"] == "11111111-1111-4111-8111-111111111111"
     assert data["status"] == "IN_PROGRESS"
     assert "initial_scores" in data
+
+
+@pytest.mark.asyncio
+async def test_child_age_school_snapshot_and_second_parent(test_client, seeded_data, db_session):
+    client, user = test_client
+    profile, _ = seeded_data
+    response = await client.post("/api/v1/assessments/start", json={
+        "student_id": "11111111-1111-4111-8111-111111111111", "age": 99, "profile_code": profile.code,
+    })
+    assert response.status_code == 201
+    assert response.json()["student_age"] == 15
+    session_id = response.json()["session_id"]
+    session = await AssessmentSessionRepository(db_session).get_by_id(session_id)
+    assert session.context_metadata["school_id"] == "school-1"
+    assert session.context_metadata["school_name"] == "School"
+    user["id"] = "second-linked-parent"
+    assert (await client.get(f"/api/v1/assessments/{session_id}")).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_start_requires_payment(test_client, seeded_data, monkeypatch):
+    client, _ = test_client
+    profile, _ = seeded_data
+
+    response = await client.post("/api/v1/assessments/start", json={
+        "student_id": "11111111-1111-4111-8111-111111111111", "profile_code": profile.code,
+        "payment_id": "55555555-5555-4555-8555-555555555555",
+    })
+    assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_failed_session_start_does_not_consume_payment(test_client, seeded_data, db_session, monkeypatch):
+    from app.infrastructure.persistence.models.payment import AssessmentPaymentModel
+
+    client, _ = test_client
+    profile, _ = seeded_data
+
+    async def fail_start(self, command):
+        raise RuntimeError("session creation failed")
+
+    monkeypatch.setattr(AssessmentWorkflowOrchestrator, "start_assessment", fail_start)
+    await db_session.commit()
+    result = await client.post("/api/v1/assessments/start", json={
+        "student_id": "11111111-1111-4111-8111-111111111111", "profile_code": profile.code})
+    assert result.status_code == 500
+    payment = await db_session.get(AssessmentPaymentModel, "44444444-4444-4444-8444-444444444444")
+    assert payment is not None and payment.status == "PAID" and payment.session_id is None
+
+
+@pytest.mark.asyncio
+async def test_school_sees_only_status_and_parent_cannot_list_school(test_client, seeded_data, monkeypatch):
+    client, user = test_client
+    profile, _ = seeded_data
+    child_id = "11111111-1111-4111-8111-111111111111"
+    assert (await client.post("/api/v1/assessments/start", json={"student_id": child_id, "profile_code": profile.code})).status_code == 201
+    school_id = "22222222-2222-4222-8222-222222222222"
+    assert (await client.get(f"/api/v1/assessments/school-status?school_id={school_id}")).status_code == 403
+
+    async def fake_school(path, credentials):
+        return [{"id": child_id, "nationalId": "sensitive"}]
+
+    monkeypatch.setattr("app.api.v1.endpoints.assessments.auth_get", fake_school)
+    user["roles"] = ["ROLE_SCHOOL_MANAGER"]
+    response = await client.get(f"/api/v1/assessments/school-status?school_id={school_id}")
+    assert response.status_code == 200
+    assert response.json() == [{"student_id": child_id, "status": "IN_PROGRESS"}]
+    assert (await client.get("/api/v1/assessments/clinical/reports")).status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_child_bridge_rejects_mismatched_identity(monkeypatch):
+    from fastapi import HTTPException
+    from app.api.v1.endpoints.assessments import child_context
+
+    async def mismatched_identity(path, credentials):
+        return {"studentId": "33333333-3333-4333-8333-333333333333", "age": 15,
+                "status": "PAYMENT_APPROVED", "schoolId": "school-1", "schoolName": "School"}
+
+    monkeypatch.setattr("app.api.v1.endpoints.assessments.auth_get", mismatched_identity)
+    with pytest.raises(HTTPException) as error:
+        await child_context("11111111-1111-4111-8111-111111111111", None)
+    assert error.value.status_code == 503
+
+
+@pytest.mark.asyncio
+async def test_school_discount_payment_failure_success_and_single_use(test_client, seeded_data, monkeypatch):
+    from datetime import timedelta
+    from app.config import settings
+
+    client, user = test_client
+    profile, _ = seeded_data
+    school = "22222222-2222-4222-8222-222222222222"
+    child_id = "11111111-1111-4111-8111-111111111111"
+
+    async def fake_child(student_id, credentials):
+        return {"studentId": student_id, "age": 15, "schoolId": school, "schoolName": "School"}
+
+    async def fake_schools(path, credentials):
+        return [{"id": school, "kind": "SCHOOL", "status": "APPROVED"}]
+
+    monkeypatch.setattr("app.api.v1.endpoints.payments.child_context", fake_child)
+    monkeypatch.setattr("app.api.v1.endpoints.assessments.child_context", fake_child)
+    monkeypatch.setattr("app.api.v1.endpoints.payments.auth_get", fake_schools)
+    monkeypatch.setattr(settings, "MOCK_PAYMENT_GATEWAY_ENABLED", True)
+    monkeypatch.setattr(settings, "APP_ENV", "test")
+    user["roles"] = ["ROLE_ADMIN"]
+    assert (await client.put("/api/v1/assessments/payments/admin/price", json={"amount": 1000})).status_code == 200
+    discount = await client.post("/api/v1/assessments/payments/admin/discounts", json={
+        "code": "SCHOOL50", "school_id": school, "percent": 50,
+        "expires_at": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat(),
+    })
+    assert discount.status_code == 201
+    user["roles"] = ["ROLE_PARENT"]
+    payload = {"student_id": child_id, "discount_code": "school50"}
+    failed = await client.post("/api/v1/assessments/payments", json=payload)
+    assert failed.status_code == 201 and failed.json()["amount"] == 500
+    failed_result = await client.post(f"/api/v1/assessments/payments/{failed.json()['id']}/mock-result", json={"success": False})
+    assert failed_result.json()["status"] == "FAILED"
+    paid = await client.post("/api/v1/assessments/payments", json=payload)
+    assert paid.status_code == 201
+    success = await client.post(f"/api/v1/assessments/payments/{paid.json()['id']}/mock-result", json={"success": True})
+    assert success.json()["status"] == "PAID"
+    assert (await client.post("/api/v1/assessments/payments", json=payload)).status_code == 409
+    start = await client.post("/api/v1/assessments/start", json={
+        "student_id": child_id, "payment_id": paid.json()["id"], "profile_code": profile.code})
+    assert start.status_code == 201
+    again = await client.post("/api/v1/assessments/start", json={
+        "student_id": child_id, "payment_id": paid.json()["id"], "profile_code": profile.code})
+    assert again.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_free_discount_and_wrong_school_are_checked(test_client, seeded_data, monkeypatch):
+    from datetime import timedelta
+    client, user = test_client
+    school = "22222222-2222-4222-8222-222222222222"
+    child_id = "11111111-1111-4111-8111-111111111111"
+
+    async def fake_child(student_id, credentials):
+        return {"studentId": student_id, "age": 15, "schoolId": school, "schoolName": "School"}
+
+    async def fake_schools(path, credentials):
+        return [{"id": school, "kind": "SCHOOL", "status": "APPROVED"}]
+
+    monkeypatch.setattr("app.api.v1.endpoints.payments.child_context", fake_child)
+    monkeypatch.setattr("app.api.v1.endpoints.payments.auth_get", fake_schools)
+    user["roles"] = ["ROLE_ADMIN"]
+    await client.put("/api/v1/assessments/payments/admin/price", json={"amount": 1000})
+    expired = await client.post("/api/v1/assessments/payments/admin/discounts", json={
+        "code": "EXPIRED", "school_id": school, "percent": 50,
+        "expires_at": (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()})
+    assert expired.status_code == 400
+    response = await client.post("/api/v1/assessments/payments/admin/discounts", json={
+        "code": "FREE", "school_id": school, "percent": 100,
+        "expires_at": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()})
+    assert response.status_code == 201
+    user["roles"] = ["ROLE_PARENT"]
+    response = await client.post("/api/v1/assessments/payments", json={"student_id": child_id, "discount_code": "FREE"})
+    assert response.status_code == 201 and response.json()["amount"] == 0 and response.json()["status"] == "PAID"
+    assert (await client.post("/api/v1/assessments/payments", json={"student_id": child_id, "discount_code": "FREE"})).status_code == 409
+    payments = await client.get(f"/api/v1/assessments/payments/children/{child_id}")
+    assert payments.status_code == 200 and any(item["id"] == response.json()["id"] for item in payments.json())
+
+    async def transferred_child(student_id, credentials):
+        return {"studentId": student_id, "age": 15, "schoolId": "33333333-3333-4333-8333-333333333333", "schoolName": "Other"}
+
+    monkeypatch.setattr("app.api.v1.endpoints.payments.child_context", transferred_child)
+    wrong_school = await client.post("/api/v1/assessments/payments", json={"student_id": child_id, "discount_code": "FREE"})
+    assert wrong_school.status_code == 422
+
+    async def young_child(student_id, credentials):
+        return {"studentId": student_id, "age": 4, "schoolId": school, "schoolName": "School"}
+
+    monkeypatch.setattr("app.api.v1.endpoints.payments.child_context", young_child)
+    assert (await client.post("/api/v1/assessments/payments", json={"student_id": child_id})).status_code == 422
 
 
 @pytest.mark.asyncio
@@ -290,7 +485,7 @@ async def test_api_get_status(test_client, seeded_data):
     profile, _ = seeded_data
 
     # Start
-    start_resp = await client.post("/api/v1/assessments/start", json={"age": 15, "profile_code": profile.code})
+    start_resp = await client.post("/api/v1/assessments/start", json={"student_id": "11111111-1111-4111-8111-111111111111", "profile_code": profile.code})
     session_id = start_resp.json()["session_id"]
 
     # Get Status
@@ -308,7 +503,7 @@ async def test_api_get_next_question_and_answer(test_client, seeded_data):
     profile, questions = seeded_data
 
     # 1. Start
-    start_resp = await client.post("/api/v1/assessments/start", json={"age": 15, "profile_code": profile.code})
+    start_resp = await client.post("/api/v1/assessments/start", json={"student_id": "11111111-1111-4111-8111-111111111111", "profile_code": profile.code})
     session_id = start_resp.json()["session_id"]
 
     # 2. Get Next Question
@@ -351,7 +546,7 @@ async def test_api_idempotency_retry(test_client, seeded_data):
     client, user = test_client
     profile, questions = seeded_data
 
-    start_resp = await client.post("/api/v1/assessments/start", json={"age": 15, "profile_code": profile.code})
+    start_resp = await client.post("/api/v1/assessments/start", json={"student_id": "11111111-1111-4111-8111-111111111111", "profile_code": profile.code})
     session_id = start_resp.json()["session_id"]
 
     next_resp = await client.get(f"/api/v1/assessments/{session_id}/next-question")
@@ -381,7 +576,7 @@ async def test_api_idempotency_conflict(test_client, seeded_data):
     client, user = test_client
     profile, questions = seeded_data
 
-    start_resp = await client.post("/api/v1/assessments/start", json={"age": 15, "profile_code": profile.code})
+    start_resp = await client.post("/api/v1/assessments/start", json={"student_id": "11111111-1111-4111-8111-111111111111", "profile_code": profile.code})
     session_id = start_resp.json()["session_id"]
 
     next_resp = await client.get(f"/api/v1/assessments/{session_id}/next-question")
@@ -416,7 +611,7 @@ async def test_api_forbidden_access(test_client, seeded_data):
     client, user = test_client
     profile, _ = seeded_data
 
-    start_resp = await client.post("/api/v1/assessments/start", json={"age": 15, "profile_code": profile.code})
+    start_resp = await client.post("/api/v1/assessments/start", json={"student_id": "11111111-1111-4111-8111-111111111111", "profile_code": profile.code})
     session_id = start_resp.json()["session_id"]
 
     # Switch user
@@ -438,7 +633,7 @@ async def test_api_report_endpoint_session_not_found(test_client):
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
-async def test_e2e_complete_flow_via_api(test_client, seeded_data):
+async def test_e2e_complete_flow_via_api(test_client, seeded_data, db_session, monkeypatch):
     """
     Simulates a full end-to-end student assessment session through the REST API:
     1. Start session
@@ -451,7 +646,7 @@ async def test_e2e_complete_flow_via_api(test_client, seeded_data):
     profile, questions = seeded_data
 
     # Step 1: Start Assessment
-    start_resp = await client.post("/api/v1/assessments/start", json={"age": 14, "profile_code": profile.code})
+    start_resp = await client.post("/api/v1/assessments/start", json={"student_id": "11111111-1111-4111-8111-111111111111", "profile_code": profile.code})
     assert start_resp.status_code == 201
     session_id = start_resp.json()["session_id"]
 
@@ -490,6 +685,24 @@ async def test_e2e_complete_flow_via_api(test_client, seeded_data):
     assert status_data["status"] == "COMPLETED"
     assert status_data["completed_at"] is not None
     assert status_data["response_count"] == len(questions)
+    from app.infrastructure.persistence.repositories.report_repo import AssessmentReportRepository
+    assert await AssessmentReportRepository(db_session).get_by_session_id(session_id) is not None
+    user["id"] = "second-linked-parent"
+    report = await client.get(f"/api/v1/assessments/{session_id}/report")
+    assert report.status_code == 200 and report.json()["school_name"] == "School"
+    user["roles"] = ["ROLE_COUNSELOR"]
+    async def approved_clinician(path, credentials):
+        if path.endswith("/active"):
+            return {"active": True}
+        return [{"role": "COUNSELOR", "status": "APPROVED"}]
+    monkeypatch.setattr("app.api.v1.endpoints.assessments.auth_get", approved_clinician)
+    grouped = await client.get("/api/v1/assessments/clinical/reports/grouped")
+    assert grouped.status_code == 200 and grouped.json()[0]["school_name"] == "School"
+    async def revoked_clinician(path, credentials):
+        return [{"role": "COUNSELOR", "status": "REJECTED"}]
+    monkeypatch.setattr("app.api.v1.endpoints.assessments.auth_get", revoked_clinician)
+    assert (await client.get("/api/v1/assessments/clinical/reports/grouped")).status_code == 403
+    user["roles"] = ["ROLE_PARENT"]
 
     # Step 5: Verify subsequent action rejected
     post_complete_resp = await client.get(f"/api/v1/assessments/{session_id}/next-question")
@@ -498,7 +711,7 @@ async def test_e2e_complete_flow_via_api(test_client, seeded_data):
 
 
 @pytest.mark.asyncio
-async def test_selection_trace_security_rbac(test_client, seeded_data):
+async def test_selection_trace_security_rbac(test_client, seeded_data, monkeypatch):
     """
     VAHAB-03 Verification:
     Tests that /api/v1/internal/simulations/selection-trace is protected by RBAC:
@@ -506,6 +719,11 @@ async def test_selection_trace_security_rbac(test_client, seeded_data):
     - CLINICIAN / ADMIN role -> 200 OK
     """
     client, user = test_client
+    async def clinical_access(path, credentials):
+        if path.endswith('/active'):
+            return {'active': True}
+        return [{'role': role.removeprefix('ROLE_'), 'status': 'APPROVED'} for role in user['roles']]
+    monkeypatch.setattr('app.api.v1.endpoints.assessments.auth_get', clinical_access)
     payload = {
         "seed": 42,
         "student_age": 12,
@@ -517,12 +735,23 @@ async def test_selection_trace_security_rbac(test_client, seeded_data):
     assert resp_student.status_code == 403
 
     # 2. As CLINICIAN user -> 200 OK
-    user["roles"] = ["ROLE_CLINICIAN"]
+    user["roles"] = ["ROLE_COUNSELOR"]
     resp_clinician = await client.post("/api/v1/internal/simulations/selection-trace", json=payload)
     assert resp_clinician.status_code == 200
     data = resp_clinician.json()
     assert data["seed"] == 42
     assert "steps" in data
+
+    user["roles"] = ["ROLE_CLINIC_MANAGER"]
+    assert (await client.post("/api/v1/internal/simulations/selection-trace", json=payload)).status_code == 200
+
+    user["roles"] = ["ROLE_COUNSELOR"]
+    async def inactive_clinic(path, credentials):
+        if path.endswith('/active'):
+            return {'active': False}
+        return [{'role': 'COUNSELOR', 'status': 'APPROVED'}]
+    monkeypatch.setattr('app.api.v1.endpoints.assessments.auth_get', inactive_clinic)
+    assert (await client.post("/api/v1/internal/simulations/selection-trace", json=payload)).status_code == 403
 
     # 3. As ADMIN user -> 200 OK
     user["roles"] = ["ADMIN"]

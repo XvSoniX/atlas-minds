@@ -1,4 +1,5 @@
 import { fetchWithSilentRefresh } from '@/features/auth'
+import { responseMessage } from '@/services/api/response-message'
 
 export type AgeBand = 'A' | 'B' | 'C'
 export const AGE_BAND_LABEL: Record<AgeBand, string> = {
@@ -84,6 +85,7 @@ function normalizeStep(rawStep: unknown, index: number): TraceStep {
     order: num(pick(step, ['order', 'step', 'index', 'sequence'])) ?? index + 1,
     itemCode:
       str(pick(step, ['itemCode', 'item_code', 'code', 'targetId', 'target_id'])) ??
+      (num(step.selected_question_id) !== undefined ? String(step.selected_question_id) : undefined) ??
       str(pick(item, ['code', 'itemCode', 'item_code', 'id'])) ??
       `#${index + 1}`,
     dimension:
@@ -154,30 +156,14 @@ export async function runSelectionTrace(
       'Accept-Language': 'fa',
     },
     body: JSON.stringify({
-      seed: request.seed,
-      age_band: request.ageBand ?? null,
-      ageBand: request.ageBand ?? null,
-      count: request.count,
-      max_items: request.count,
+      seed: Array.from(request.seed).reduce((hash, character) => ((hash * 31 + character.charCodeAt(0)) >>> 0), 0),
+      student_age: request.ageBand === 'A' ? 9 : request.ageBand === 'C' ? 16 : 12,
+      max_questions: Math.min(20, Math.max(1, request.count)),
     }),
   })
 
   if (!response.ok) {
-    const problem = (await response.json().catch(() => ({}))) as {
-      title?: string
-      detail?: string
-      errorCode?: string
-    }
-    const fallback =
-      response.status === 403
-        ? 'دسترسی این نقش به آزمایشگاه انتخاب سؤال مجاز نیست.'
-        : response.status === 404
-          ? 'سرویس شبیه‌ساز در دسترس نیست.'
-          : 'اجرای شبیه‌سازی ناموفق بود.'
-    throw new SelectionLabError(
-      response.status,
-      problem.title ?? problem.detail ?? problem.errorCode ?? fallback,
-    )
+    throw new SelectionLabError(response.status, await responseMessage(response))
   }
 
   const payload: unknown = await response.json().catch(() => null)

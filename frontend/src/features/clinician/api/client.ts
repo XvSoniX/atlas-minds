@@ -1,4 +1,5 @@
 import { fetchWithSilentRefresh } from '@/features/auth'
+import { responseMessage } from '@/services/api/response-message'
 
 export interface ApiErrorInit {
   status: number
@@ -72,7 +73,7 @@ export async function panelRequest<T>(path: string, opts: RequestOptions = {}): 
   if (opts.allowMissing && (response.status === 404 || response.status === 405)) return null
 
   if (!response.ok) {
-    const problem = (await response.json().catch(() => ({}))) as {
+    const problem = (await response.clone().json().catch(() => ({}))) as {
       title?: string
       detail?: string
       errorCode?: string
@@ -80,7 +81,7 @@ export async function panelRequest<T>(path: string, opts: RequestOptions = {}): 
     }
     throw new ApiError({
       status: response.status,
-      title: problem.title ?? problem.detail ?? 'خطای ناشناخته در ارتباط با سرور',
+      title: await responseMessage(response),
       errorCode: problem.errorCode,
       errors: problem.errors,
     })

@@ -12,7 +12,7 @@ import type { IdentifierType } from '../types'
 export function RegisterPage() {
   const { register } = useAuth()
   const navigate = useNavigate()
-  const [identifierType, setType] = useState<IdentifierType>('EMAIL')
+  const [identifierType, setType] = useState<IdentifierType>('USERNAME')
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')

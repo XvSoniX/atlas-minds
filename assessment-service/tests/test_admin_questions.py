@@ -5,6 +5,7 @@ from httpx import AsyncClient, ASGITransport
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.main import app
+from app.config import settings
 from app.infrastructure.persistence.base import Base
 from app.infrastructure.persistence.database import get_db_session
 from app.infrastructure.security.jwt import get_current_user, AuthenticatedUser
@@ -83,7 +84,11 @@ async def test_admin_creates_active_question_without_leaking_the_key(admin_clien
 
 
 @pytest.mark.asyncio
-async def test_age_band_filter_and_review_sync_transitions(admin_client: AsyncClient):
+async def test_age_band_filter_and_review_sync_transitions(admin_client: AsyncClient, monkeypatch):
+    monkeypatch.setattr(settings, "INTERNAL_SERVICE_TOKEN", "atlasminds-internal-sync-token")
+    async def allow_clinician(user, credentials):
+        return None
+    monkeypatch.setattr("app.api.v1.endpoints.admin_questions.require_current_clinical_role", allow_clinician)
     app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser("admin-1", ["ROLE_ADMIN"])
     p1 = _payload("Q-BAND-A")
     p1["min_age"], p1["max_age"] = 8, 12
@@ -96,7 +101,7 @@ async def test_age_band_filter_and_review_sync_transitions(admin_client: AsyncCl
     assert (await admin_client.post("/api/v1/assessments/admin/questions", json=p2)).status_code == 201
     assert (await admin_client.post("/api/v1/assessments/admin/questions", json=p3)).status_code == 201
 
-    app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser("clinician-1", ["ROLE_CLINICIAN"])
+    app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser("clinician-1", ["ROLE_COUNSELOR"])
     band_a = await admin_client.get("/api/v1/assessments/admin/questions?min_age=8&max_age=12")
     assert band_a.status_code == 200
     assert [row["code"] for row in band_a.json()] == ["Q-BAND-A"]
@@ -115,6 +120,13 @@ async def test_age_band_filter_and_review_sync_transitions(admin_client: AsyncCl
     assert rej.json()["is_active"] is False
     assert rej.json()["status"] == "ARCHIVED"
 
+    mismatch = await admin_client.post(
+        "/api/v1/assessments/admin/questions/review-sync",
+        headers={"X-Internal-Service-Token": "atlasminds-internal-sync-token"},
+        json={"question_code": "Q-BAND-A", "decision": "ACCEPTED", "target_version": "2.0"},
+    )
+    assert mismatch.status_code == 409
+
     # Sync NEEDS_REVISION -> inactive + DRAFT
     rev = await admin_client.post(
         "/api/v1/assessments/admin/questions/review-sync",
@@ -129,7 +141,7 @@ async def test_age_band_filter_and_review_sync_transitions(admin_client: AsyncCl
     acc = await admin_client.post(
         "/api/v1/assessments/admin/questions/review-sync",
         headers={"X-Internal-Service-Token": "atlasminds-internal-sync-token"},
-        json={"question_code": "Q-BAND-A", "decision": "ACCEPTED"},
+        json={"question_code": "Q-BAND-A", "decision": "ACCEPTED", "target_version": "1.0"},
     )
     assert acc.status_code == 200
     assert acc.json()["is_active"] is True

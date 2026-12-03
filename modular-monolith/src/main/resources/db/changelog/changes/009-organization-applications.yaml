@@ -1,0 +1,16 @@
+databaseChangeLog:
+  - changeSet:
+      id: 009-organization-applications
+      author: atlasminds
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE organization_applications (
+                id uuid PRIMARY KEY, manager_id uuid NOT NULL REFERENCES users(id),
+                kind varchar(16) NOT NULL, status varchar(32) NOT NULL, name varchar(200),
+                center_type varchar(100), license_number varchar(100), license_issuer varchar(200),
+                license_expires_on date, address varchar(500), telephone varchar(30),
+                document_data bytea, document_content_type varchar(100),
+                review_note varchar(1000), reviewer_id uuid REFERENCES users(id),
+                created_at timestamp(6) with time zone NOT NULL, updated_at timestamp(6) with time zone NOT NULL
+              );

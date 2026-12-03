@@ -48,8 +48,8 @@ class UserMigrationIntegrationTest extends IsolatedAuthTest {
     @Test
     void profileAccessAndDatabasesRemainIsolated() throws Exception {
         UUID owner = UUID.randomUUID();
-        String ownerToken = token(owner.toString(), "ROLE_USER", "atlasminds");
-        String otherToken = token(UUID.randomUUID().toString(), "ROLE_USER", "atlasminds");
+        String ownerToken = token(owner.toString(), "ROLE_PARENT", "atlasminds");
+        String otherToken = token(UUID.randomUUID().toString(), "ROLE_PARENT", "atlasminds");
         String adminToken = token(UUID.randomUUID().toString(), "ROLE_ADMIN", "atlasminds");
         JdbcTemplate auth = new JdbcTemplate(authDataSource);
         JdbcTemplate user = new JdbcTemplate(userDataSource);
@@ -102,7 +102,7 @@ class UserMigrationIntegrationTest extends IsolatedAuthTest {
     @Test
     void requestValidationAndAgeErrorsKeepTheirContract() throws Exception {
         UUID owner = UUID.randomUUID();
-        String bearer = "Bearer " + token(owner.toString(), "ROLE_USER", "atlasminds");
+        String bearer = "Bearer " + token(owner.toString(), "ROLE_PARENT", "atlasminds");
         mvc.perform(post("/api/v1/users").header("Authorization", bearer).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"authUserId\":\"" + owner + "\",\"firstName\":\"\",\"lastName\":\"Ahmadi\",\"dateOfBirth\":\"" + LocalDate.now().minusYears(12) + "\"}"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errorCode").value("VALIDATION_FAILED"));
@@ -141,7 +141,7 @@ class UserMigrationIntegrationTest extends IsolatedAuthTest {
         new TransactionTemplate(userManager).executeWithoutResult(status -> {
             try {
                 String body = "{\"authUserId\":\"" + owner + "\",\"firstName\":\"Sara\",\"lastName\":\"Ahmadi\",\"dateOfBirth\":\"" + LocalDate.now().minusYears(12) + "\"}";
-                mvc.perform(post("/api/v1/users").header("Authorization", "Bearer " + token(owner.toString(), "ROLE_USER", "atlasminds"))
+                mvc.perform(post("/api/v1/users").header("Authorization", "Bearer " + token(owner.toString(), "ROLE_PARENT", "atlasminds"))
                         .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isCreated());
             } catch (Exception exception) {
                 throw new IllegalStateException(exception);
@@ -156,7 +156,7 @@ class UserMigrationIntegrationTest extends IsolatedAuthTest {
         }
         new TransactionTemplate(authManager).executeWithoutResult(status -> {
             try {
-                String body = "{\"identifier\":\"" + UUID.randomUUID() + "@example.com\",\"identifierType\":\"EMAIL\",\"password\":\"example-password\"}";
+                String body = "{\"identifier\":\"" + UUID.randomUUID() + "\",\"identifierType\":\"USERNAME\",\"password\":\"example-password\"}";
                 mvc.perform(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON).content(body))
                         .andExpect(status().isCreated());
             } catch (Exception exception) {

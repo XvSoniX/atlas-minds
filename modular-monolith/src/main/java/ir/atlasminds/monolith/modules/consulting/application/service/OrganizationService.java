@@ -62,6 +62,7 @@ public class OrganizationService {
 
     @Transactional(transactionManager = "consultingTransactionManager", readOnly = true)
     public OrganizationResponse getOrganization(UUID orgId) {
+        tenantAccessGuard.requireActiveMember(orgId);
         Organization org = organizationRepository.findById(orgId)
                 .orElseThrow(() -> new ResourceNotFoundException("Organization not found with id " + orgId));
         return OrganizationResponse.from(org);
@@ -69,6 +70,7 @@ public class OrganizationService {
 
     @Transactional("consultingTransactionManager")
     public InviteResponse createInvite(UUID orgId, CreateInviteRequest request) {
+        if (tenantAccessGuard.isBusinessOrganization(orgId)) throw new BusinessRuleException("Use the clinic counselor invitation workflow");
         tenantAccessGuard.requireRole(orgId, MemberRole.CLINIC_ADMIN);
 
         byte[] randomBytes = new byte[32];
@@ -92,6 +94,8 @@ public class OrganizationService {
 
         MemberInvite invite = inviteRepository.findByTokenHash(tokenHash)
                 .orElseThrow(() -> new ResourceNotFoundException("Invite not found or invalid token"));
+
+        if (tenantAccessGuard.isBusinessOrganization(invite.getOrgId())) throw new BusinessRuleException("Use the clinic counselor invitation workflow");
 
         if (invite.isUsed()) {
             throw new BusinessRuleException("Invite has already been used");

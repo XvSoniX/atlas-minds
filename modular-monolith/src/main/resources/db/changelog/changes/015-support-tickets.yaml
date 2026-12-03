@@ -1,0 +1,14 @@
+databaseChangeLog:
+  - changeSet:
+      id: 015-support-tickets
+      author: atlasminds
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE support_tickets (
+                id uuid PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id),
+                subject varchar(160) NOT NULL, message varchar(4000) NOT NULL,
+                reply varchar(4000), replied_by uuid REFERENCES users(id),
+                created_at timestamp(6) with time zone NOT NULL, replied_at timestamp(6) with time zone
+              );
+              CREATE INDEX idx_support_tickets_user_created ON support_tickets(user_id, created_at);

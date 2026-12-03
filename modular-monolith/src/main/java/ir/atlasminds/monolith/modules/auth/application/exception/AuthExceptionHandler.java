@@ -11,6 +11,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.net.URI;
 import java.util.List;
@@ -88,6 +89,37 @@ public class AuthExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ProblemDetail handleUnreadableMessage(HttpServletRequest request) {
         return problem(AuthErrorCode.BAD_REQUEST, request, List.of());
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ProblemDetail handleBusinessStatus(ResponseStatusException exception) {
+        String reason = exception.getReason() == null ? "" : exception.getReason();
+        String detail = switch (reason) {
+            case "A valid Iranian mobile number is required" -> "شماره موبایل باید ۱۱ رقم باشد و با ۰۹ شروع شود.";
+            case "First and last name are required" -> "نام و نام خانوادگی را وارد و پیش‌نویس را ذخیره کنید.";
+            case "Invalid national ID" -> "کد ملی باید دقیقاً ۱۰ رقم باشد؛ آن را بررسی و پیش‌نویس را ذخیره کنید.";
+            case "Mobile verification is required" -> "ابتدا شماره موبایل را تأیید کنید.";
+            case "Organization name is required" -> "نام مدرسه یا کلینیک را وارد و پیش‌نویس را ذخیره کنید.";
+            case "Identity document is required" -> "ابتدا مدرک سمت را ثبت کنید.";
+            case "Counselor invitation is required" -> "معرفی مشاور با این شماره تأییدشده در کلینیک تأییدشده یافت نشد؛ از مدیر کلینیک بخواهید شما را معرفی کند.";
+            case "Counselor invitation does not match" -> "نام و نام خانوادگی یا اطلاعات معرفی شما با اطلاعات ثبت‌شده توسط کلینیک یا ادمین مطابقت ندارد؛ آن‌ها را یکسان و پیش‌نویس را ذخیره کنید.";
+            case "Counselor must select a clinic" -> "کلینیک موردنظر را انتخاب کنید تا درخواست برای تأیید مدیر کلینیک ارسال شود.";
+            case "Please wait before requesting another code" -> "برای دریافت دوباره کد، یک دقیقه صبر کنید.";
+            case "SMS delivery is not configured" -> "سرویس ارسال پیامک تنظیم نشده است.";
+            case "No active code" -> "ابتدا کد تأیید درخواست کنید.";
+            case "Code expired or invalid" -> "کد تأیید نادرست است یا اعتبار آن تمام شده است.";
+            case "Student must be between 8 and 18 years old" -> "سن فرزند هنگام ثبت باید بین ۸ تا ۱۸ سال باشد.";
+            case "Expected Jalali date yyyy/MM/dd", "Invalid Jalali date" -> "تاریخ تولد شمسی معتبر وارد کنید.";
+            default -> switch (exception.getStatusCode().value()) {
+                case 400 -> "اطلاعات ارسالی معتبر نیست.";
+                case 403 -> "اجازه انجام این عملیات را ندارید.";
+                case 404 -> "اطلاعات موردنظر پیدا نشد.";
+                case 409 -> "عملیات با وضعیت فعلی تعارض دارد.";
+                case 429 -> "تعداد درخواست‌ها زیاد است؛ کمی بعد دوباره تلاش کنید.";
+                default -> "انجام عملیات ممکن نشد؛ دوباره تلاش کنید.";
+            };
+        };
+        return ProblemDetail.forStatusAndDetail(exception.getStatusCode(), detail);
     }
 
     public ProblemDetail create(AuthErrorCode errorCode, HttpServletRequest request) {

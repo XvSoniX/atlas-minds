@@ -24,6 +24,7 @@ public class JwtAccessTokenGenerator {
     private final JwtEncoder jwtEncoder;
     private final JwtProperties jwtProperties;
     private final UserRoleRepository userRoleRepository;
+    private final ApprovedRoleFilter approvedRoleFilter;
 
     /**
      * Issues an RS256 access token for the user. The token value is not logged.
@@ -32,7 +33,7 @@ public class JwtAccessTokenGenerator {
     public AccessToken generate(UUID userId) {
         Instant issuedAt = Instant.now();
         Instant expiresAt = issuedAt.plus(jwtProperties.getAccessTokenTtl());
-        List<String> roles = userRoleRepository.findRoleNamesByUserId(userId);
+        List<String> roles = approvedRoleFilter.filter(userId, userRoleRepository.findRoleNamesByUserId(userId));
 
         JwsHeader header = JwsHeader.with(SignatureAlgorithm.RS256)
                 .keyId(jwtProperties.getKeyId())

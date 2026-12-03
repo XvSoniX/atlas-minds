@@ -104,7 +104,10 @@ export async function fetchWithSilentRefresh(input: RequestInfo | URL, init: Req
   const send = (token: string | null) => {
     const headers = new Headers(init.headers)
     if (token) headers.set('Authorization', `Bearer ${token}`)
-    return fetch(input, { ...init, headers })
+    return fetch(input, { ...init, headers }).catch((error: unknown) => {
+      if (error instanceof TypeError) throw new Error('ارتباط با سرور برقرار نشد؛ اتصال شبکه را بررسی کنید.')
+      throw error
+    })
   }
   const res = await send(await getValidAccessToken())
   if (res.status !== 401) return res

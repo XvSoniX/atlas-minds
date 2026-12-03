@@ -1,11 +1,11 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import {
   ArrowLeft,
-  Bell,
   CalendarDays,
   Check,
   ChevronLeft,
   CircleHelp,
+  MessageCircle,
   Pencil,
   Save,
   ShieldCheck,
@@ -15,8 +15,12 @@ import {
   X,
 } from 'lucide-react'
 import { AppSidebar } from '@/components/layout/app-sidebar'
+import { AccountActions } from '@/components/layout/account-actions'
 import { GlassBackdrop } from '@/components/layout/glass-backdrop'
 import { formatFaDate } from '@/lib/fa-date'
+import { ageAtTehranDate, isoToJalali, jalaliToIso, persianDigits } from '@/lib/jalali-date'
+import { SupportPanel } from '@/features/business/SupportPanel'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import '@/styles/profile.css'
 
 type ProfileData = {
@@ -48,19 +52,6 @@ function loadProfile(): ProfileData {
   }
 }
 
-function getAge(dateValue: string): number | null {
-  if (!dateValue) return null
-  const birthDate = new Date(`${dateValue}T00:00:00`)
-  if (Number.isNaN(birthDate.getTime())) return null
-  const today = new Date()
-  let age = today.getFullYear() - birthDate.getFullYear()
-  const beforeBirthday =
-    today.getMonth() < birthDate.getMonth() ||
-    (today.getMonth() === birthDate.getMonth() && today.getDate() < birthDate.getDate())
-  if (beforeBirthday) age -= 1
-  return age
-}
-
 function formatBirthDate(dateValue: string): string {
   if (!dateValue) return 'ثبت نشده'
   return formatFaDate(`${dateValue}T00:00:00`)
@@ -70,16 +61,17 @@ export function ProfileView() {
   const [profile, setProfile] = useState<ProfileData>(loadProfile)
   const [draft, setDraft] = useState<ProfileData>(loadProfile)
   const [editing, setEditing] = useState(false)
+  const [supportOpen, setSupportOpen] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
 
-  const age = useMemo(() => getAge(profile.birthDate), [profile.birthDate])
-  const draftAge = useMemo(() => getAge(draft.birthDate), [draft.birthDate])
+  const age = useMemo(() => ageAtTehranDate(profile.birthDate), [profile.birthDate])
+  const draftAge = useMemo(() => ageAtTehranDate(jalaliToIso(draft.birthDate) || ''), [draft.birthDate])
   const fullName = `${profile.firstName} ${profile.lastName}`.trim() || 'کاربر اطلس‌مایند'
   const initials = `${profile.firstName.slice(0, 1)}${profile.lastName.slice(0, 1)}` || 'م'
 
   function startEditing() {
-    setDraft(profile)
+    setDraft({ ...profile, birthDate: isoToJalali(profile.birthDate) })
     setEditing(true)
     setMessage('')
     setError('')
@@ -100,19 +92,16 @@ export function ProfileView() {
       setError('لطفاً هر سه فیلد را کامل کنید.')
       return
     }
-    if (draftAge === null || draftAge < 8 || draftAge > 18) {
-      setError('سن مجاز برای استفاده از اطلس‌مایند بین ۸ تا ۱۸ سال است.')
-      return
-    }
-    if (new Date(`${draft.birthDate}T00:00:00`) > new Date()) {
-      setError('تاریخ تولد نمی‌تواند در آینده باشد.')
+    const birthDate = jalaliToIso(draft.birthDate)
+    if (!birthDate || draftAge === null) {
+      setError('تاریخ تولد شمسی معتبر وارد کنید؛ تاریخ نمی‌تواند در آینده باشد.')
       return
     }
 
     const updatedProfile = {
       firstName: draft.firstName.trim(),
       lastName: draft.lastName.trim(),
-      birthDate: draft.birthDate,
+      birthDate,
     }
     setProfile(updatedProfile)
     setDraft(updatedProfile)
@@ -135,13 +124,17 @@ export function ProfileView() {
               <ChevronLeft />
               <strong>پروفایل کاربری</strong>
             </div>
-            <div className="profile-top-actions">
-              <button className="profile-icon-button" type="button" aria-label="اعلان‌ها">
-                <Bell />
+            <div className="profile-topbar-tools">
+              <button
+                type="button"
+                className="profile-support-icon"
+                aria-label="ارتباط با پشتیبانی"
+                title="ارتباط با پشتیبانی"
+                onClick={() => setSupportOpen(true)}
+              >
+                <MessageCircle />
               </button>
-              <div className="profile-mini-avatar" aria-label="حساب کاربری">
-                <UserRound />
-              </div>
+              <AccountActions />
             </div>
           </header>
 
@@ -263,23 +256,25 @@ export function ProfileView() {
                     <div className="date-input-wrap">
                       <CalendarDays />
                       <input
-                        type="date"
-                        value={draft.birthDate}
+                        type="text"
+                        inputMode="numeric"
+                        placeholder="۱۳۷۰/۰۱/۰۱"
+                        value={persianDigits(draft.birthDate)}
                         onChange={(event) => setDraft({ ...draft, birthDate: event.target.value })}
                       />
                     </div>
-                    <small>سن مجاز برای عضویت: ۸ تا ۱۸ سال</small>
+                    <small>تاریخ را به شمسی و به شکل سال/ماه/روز وارد کنید.</small>
                   </label>
                   {draft.birthDate && (
                     <div
-                      className={`age-hint ${draftAge !== null && draftAge >= 8 && draftAge <= 18 ? 'valid' : 'invalid'}`}
+                      className={`age-hint ${draftAge !== null ? 'valid' : 'invalid'}`}
                     >
-                      {draftAge !== null && draftAge >= 8 && draftAge <= 18 ? (
+                      {draftAge !== null ? (
                         <Check />
                       ) : (
                         <CircleHelp />
                       )}
-                      {draftAge} سال
+                      {draftAge !== null ? `${draftAge.toLocaleString('fa-IR')} سال` : 'تاریخ معتبر وارد کنید'}
                     </div>
                   )}
                   <div className="profile-form-actions">
@@ -331,8 +326,8 @@ export function ProfileView() {
                   <ShieldCheck />
                 </div>
                 <div>
-                  <h3>محدوده سنی مجاز</h3>
-                  <p>اطلس‌مایند برای نوجوانان ۸ تا ۱۸ سال طراحی شده است.</p>
+                  <h3>محدوده سنی آزمون</h3>
+                  <p>محدوده ۸ تا ۱۸ سال برای فرزند هنگام ثبت اعمال می‌شود، نه برای حساب والد یا مدیر.</p>
                 </div>
                 <div className="age-range">
                   <span>۸ سال</span>
@@ -348,14 +343,21 @@ export function ProfileView() {
                 </span>
                 <h3>به راهنمایی نیاز داری؟</h3>
                 <p>اگر برای تکمیل اطلاعاتت سوالی داری، از راهنمای اطلس‌مایند کمک بگیر.</p>
-                <a href="mailto:support@atlasmind.example">
-                  ارتباط با پشتیبانی <ArrowLeft />
-                </a>
+                <button
+                  type="button"
+                  className="profile-support-icon"
+                  aria-label="ارتباط با پشتیبانی"
+                  title="ارتباط با پشتیبانی"
+                  onClick={() => setSupportOpen(true)}
+                >
+                  <MessageCircle />
+                </button>
               </section>
             </aside>
           </div>
         </main>
       </div>
+      <Dialog open={supportOpen} onOpenChange={setSupportOpen}><DialogContent className="profile-support-dialog" dir="rtl"><DialogTitle className="sr-only">پشتیبانی</DialogTitle><SupportPanel /></DialogContent></Dialog>
     </GlassBackdrop>
   )
 }

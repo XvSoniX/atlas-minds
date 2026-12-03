@@ -31,3 +31,9 @@ databaseChangeLog:
   - include:
       file: changes/008-add-examinee-student-auth-user.yaml
       relativeToChangelogFile: true
+  - include:
+      file: changes/009-business-organization-projections.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: changes/010-question-review-sync.yaml
+      relativeToChangelogFile: true

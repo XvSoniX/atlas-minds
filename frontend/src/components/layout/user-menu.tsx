@@ -5,6 +5,9 @@ import { useAuth } from '@/features/auth'
 
 const ROLE_LABEL: Record<string, string> = {
   ADMIN: 'مدیر سامانه',
+  CLINIC_MANAGER: 'مدیر کلینیک',
+  SCHOOL_MANAGER: 'مدیر مدرسه',
+  COUNSELOR: 'مشاور',
   CLINICIAN: 'مشاور',
   CLINIC_ADMIN: 'مدیر کلینیک',
   PSYCHOMETRICIAN: 'روان‌سنج',

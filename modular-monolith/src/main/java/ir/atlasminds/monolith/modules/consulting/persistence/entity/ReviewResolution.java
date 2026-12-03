@@ -47,6 +47,15 @@ public class ReviewResolution {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    @Column(name = "sync_pending", nullable = false)
+    private boolean syncPending;
+
+    @Column(name = "sync_next_attempt_at")
+    private Instant syncNextAttemptAt;
+
+    @Column(name = "sync_last_error", length = 500)
+    private String syncLastError;
+
     public ReviewResolution(String targetId, String targetVersion, UUID analystUserId, ResolutionAction action, String reason) {
         this.targetId = targetId;
         this.targetVersion = targetVersion;

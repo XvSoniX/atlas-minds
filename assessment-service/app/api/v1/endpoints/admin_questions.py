@@ -1,3 +1,4 @@
+import hmac
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel
@@ -16,6 +17,7 @@ from app.infrastructure.security.jwt import (
     token_verifier,
 )
 from app.domain.enums import QuestionVersionStatus
+from app.api.v1.endpoints.assessments import require_current_clinical_role
 
 router = APIRouter(prefix="/assessments/admin/questions", tags=["Question Administration"])
 
@@ -38,6 +40,7 @@ class ReviewSyncRequest(BaseModel):
     question_code: str
     decision: Literal["ACCEPTED", "REJECTED", "NEEDS_REVISION"]
     comment: Optional[str] = None
+    target_version: Optional[str] = None
 
 
 class AdminQuestionListItem(BaseModel):
@@ -50,6 +53,7 @@ class AdminQuestionListItem(BaseModel):
     max_age: int
     status: str
     is_active: bool
+    dimensions: Dict[str, float] = {}
 
 
 def _list_item(question: QuestionModel) -> AdminQuestionListItem:
@@ -64,18 +68,20 @@ def _list_item(question: QuestionModel) -> AdminQuestionListItem:
         max_age=version.max_age if version else 0,
         status=version.status if version else "MISSING",
         is_active=bool(question.is_active),
+        dimensions=version.dimensions or {} if version else {},
     )
 
 
-def _authorize_sync_caller(
+async def _authorize_sync_caller(
     x_internal_service_token: Optional[str] = Header(default=None, alias="X-Internal-Service-Token"),
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme),
 ) -> None:
-    if x_internal_service_token and x_internal_service_token == settings.INTERNAL_SERVICE_TOKEN:
+    if settings.INTERNAL_SERVICE_TOKEN and x_internal_service_token and hmac.compare_digest(x_internal_service_token, settings.INTERNAL_SERVICE_TOKEN):
         return
     if credentials and credentials.credentials:
         user = token_verifier.verify_token(credentials.credentials)
-        if any(user.has_role(r) for r in ["ADMIN", "CLINICIAN", "PSYCHOMETRICIAN", "ANALYST"]):
+        if any(user.has_role(r) for r in ["ADMIN", "COUNSELOR", "CLINIC_MANAGER"]):
+            await require_current_clinical_role(user, credentials)
             return
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -93,11 +99,12 @@ async def list_questions(
     max_age: Optional[int] = Query(default=None, ge=8, le=18),
     status_filter: Optional[str] = Query(default=None, alias="status"),
     user: AuthenticatedUser = Depends(
-        require_any_role(["ADMIN", "CLINICIAN", "PSYCHOMETRICIAN", "CLINIC_ADMIN", "ANALYST"])
+        require_any_role(["ADMIN", "COUNSELOR", "CLINIC_MANAGER"])
     ),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme),
     db: AsyncSession = Depends(get_db_session),
 ) -> List[AdminQuestionListItem]:
-    del user
+    await require_current_clinical_role(user, credentials)
     repo = QuestionRepository(db)
     questions = await repo.query_questions(limit=1000, offset=0)
     results: List[AdminQuestionListItem] = []
@@ -170,9 +177,12 @@ async def sync_review_decision(
     question = await repo.get_by_code(request.question_code.strip())
     if not question:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Question not found")
-    version = question.get_active_version() or question.get_latest_version()
+    version = question.get_latest_version()
     if not version:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Question version not found")
+
+    if request.target_version is not None and request.target_version not in {str(version.version), f"{version.version}.0"}:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Question version does not match latest version")
 
     if request.decision == "ACCEPTED":
         question.is_active = True

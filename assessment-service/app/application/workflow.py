@@ -166,6 +166,7 @@ class AssessmentWorkflowOrchestrator:
                 except IntegrityError:
                     # Concurrent finalization already inserted completion snapshot
                     pass
+                await self.report_service.get_or_generate_report(session.id, session.student_id)
 
         return result
 

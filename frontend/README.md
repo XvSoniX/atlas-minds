@@ -2,6 +2,8 @@
 
 React 19 + Vite 8 + TypeScript application for the AtlasMind platform.
 
+Use Node.js 22.12 or newer (or 20.19 or newer). Install dependencies with `npm ci` in the `frontend` directory before running the scripts below.
+
 ## Available Scripts
 
 In the `frontend` directory or repository root, you can run:

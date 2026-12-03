@@ -1,4 +1,5 @@
-import { Link, useLocation } from 'react-router'
+import { useEffect, useState } from 'react'
+import { Link, useLocation, useSearchParams } from 'react-router'
 import { ROUTE_PATHS } from '@/config'
 import { AtlasBackground } from '@/components/atlas/AtlasBackground'
 import { GlassPanel } from '@/components/atlas/GlassPanel'
@@ -6,6 +7,8 @@ import { ReportSummaryCard, type DimensionScore } from '../components/ReportChar
 import { SessionQualityBanner } from '../components/SessionQualityBanner'
 import { fa } from '../components/format'
 import { ASSESSMENT_QUESTIONS } from '../data/questions'
+import { request } from '@/features/business/api'
+import { ProtectedRoute } from '@/features/auth/guards'
 
 const DIMS: DimensionScore[] = [
   { key: 'spatial', label: 'استدلال فضایی', score: 72, ci: [62, 81] },
@@ -20,7 +23,7 @@ interface ReportState {
 }
 
 /** Analysis screen, reached after the last question of the test is answered. */
-export function AssessmentReportPage() {
+export function AssessmentReportDemoPage() {
   const { state } = useLocation() as { state?: ReportState | null }
   const answered = state?.answers ? Object.keys(state.answers).length : 0
   const total = ASSESSMENT_QUESTIONS.length
@@ -76,5 +79,33 @@ export function AssessmentReportPage() {
     </div>
   )
 }
+
+interface LiveReport {
+  school_name: string | null; total_answered_questions: number; general_summary: string
+  quality_status: string; recommendations: string[]
+  ability_overview: { dimension_code: string; dimension_name: string; percentile_rank: number; evidence_count: number }[]
+}
+
+function LiveReportPage() {
+  const [params] = useSearchParams()
+  const session = params.get('session')
+  const clinical = params.get('clinical') === '1'
+  const [report, setReport] = useState<LiveReport | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    if (!session) return
+    let active = true
+    request<LiveReport>(`assessments/${encodeURIComponent(session)}/${clinical ? 'clinical-report' : 'report'}`).then((data) => { if (active) setReport(data) }).catch((reason: Error) => { if (active) setError(reason.message) })
+    return () => { active = false }
+  }, [session, clinical])
+  return <div className="assessment-page relative isolate min-h-screen text-foreground" dir="rtl"><AtlasBackground /><main className="mx-auto w-full max-w-[56rem] space-y-8 p-4 py-10"><header className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-bold">تحلیل کارنامه</h1><p className="mt-1 text-sm text-muted-foreground">{report?.school_name || 'کارنامه فرزند'}</p></div><Link className="rounded-full bg-card px-4 py-2 text-primary shadow-sm" to="/workspace">بازگشت به میز کار</Link></header>
+    {!session && <GlassPanel className="p-6">برای مشاهده کارنامه، یک آزمون تکمیل‌شده را در میز کار انتخاب کنید.</GlassPanel>}
+    {error && <GlassPanel className="p-6"><p role="alert">{error}</p></GlassPanel>}
+    {session && !report && !error && <GlassPanel className="p-6">در حال دریافت کارنامه…</GlassPanel>}
+    {report && <><GlassPanel className="space-y-5 p-6 sm:p-8"><h2 className="text-xl font-semibold text-gradient-atlas">کارنامه تحلیلی</h2><p>{report.general_summary}</p><p>تعداد پاسخ‌ها: {fa(report.total_answered_questions)}</p><div className="grid gap-3 sm:grid-cols-2">{report.ability_overview.map((dimension) => <div className="rounded-2xl bg-white/60 p-4" key={dimension.dimension_code}><strong>{dimension.dimension_name}</strong><p>رتبه درصدی: {fa(dimension.percentile_rank)}</p><p>تعداد شواهد: {fa(dimension.evidence_count)}</p></div>)}</div></GlassPanel>{report.recommendations.length > 0 && <GlassPanel className="space-y-3 p-6"><h3 className="font-semibold">پیشنهادها</h3>{report.recommendations.map((item, index) => <p key={index}>{item}</p>)}</GlassPanel>}</>}
+  </main></div>
+}
+
+export function AssessmentReportPage() { return <ProtectedRoute><LiveReportPage /></ProtectedRoute> }
 
 export default AssessmentReportPage

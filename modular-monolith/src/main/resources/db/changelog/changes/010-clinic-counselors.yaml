@@ -1,0 +1,16 @@
+databaseChangeLog:
+  - changeSet:
+      id: 010-clinic-counselors
+      author: atlasminds
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE clinic_counselor_invitations (
+                id uuid PRIMARY KEY, clinic_id uuid NOT NULL REFERENCES organization_applications(id),
+                first_name varchar(100) NOT NULL, last_name varchar(100) NOT NULL, mobile varchar(11) NOT NULL,
+                status varchar(32) NOT NULL, counselor_id uuid REFERENCES users(id),
+                created_by uuid NOT NULL REFERENCES users(id), reviewed_by uuid REFERENCES users(id),
+                created_at timestamp(6) with time zone NOT NULL, updated_at timestamp(6) with time zone NOT NULL,
+                review_note varchar(1000)
+              );
+              CREATE INDEX idx_clinic_counselor_mobile ON clinic_counselor_invitations(mobile, status);

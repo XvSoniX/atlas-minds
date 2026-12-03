@@ -292,6 +292,8 @@ class AssessmentReportService:
             report_id=report_id,
             user_id=session.student_id,
             assessment_session_id=session.id,
+            school_id=(session.context_metadata or {}).get("school_id"),
+            school_name=(session.context_metadata or {}).get("school_name"),
             assessment_profile_id=session.profile_id,
             completed_at=completed_at,
             total_answered_questions=snapshot.answered_question_count,

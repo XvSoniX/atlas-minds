@@ -189,8 +189,24 @@ public class ItemReviewService {
         resolution.setReason(request.reason());
         resolution.setAnalystUserId(analystUserId);
 
+        boolean questionReview = reviewRepository.findByTargetIdAndTargetVersion(request.targetId(), request.targetVersion())
+                .stream().anyMatch(review -> review.getKind() == ReviewKind.ITEM);
+        resolution.setSyncPending(questionReview);
+        resolution.setSyncNextAttemptAt(questionReview ? java.time.Instant.now() : null);
+        resolution.setSyncLastError(null);
+
         ReviewResolution saved = resolutionRepository.saveAndFlush(resolution);
         return ResolutionResponse.from(saved);
+    }
+
+    public record SyncStatus(String targetId, String targetVersion, boolean pending, java.time.Instant nextAttemptAt, String lastError) {}
+
+    @Transactional(transactionManager = "consultingTransactionManager", readOnly = true)
+    public List<SyncStatus> getSyncStatus(String targetId) {
+        return resolutionRepository.findByTargetId(targetId).stream()
+                .map(resolution -> new SyncStatus(resolution.getTargetId(), resolution.getTargetVersion(),
+                        resolution.isSyncPending(), resolution.getSyncNextAttemptAt(), resolution.getSyncLastError()))
+                .toList();
     }
 
     private boolean hasDisagreement(List<Integer> ratings) {

@@ -20,7 +20,7 @@ async function render() {
     return
   }
 
-  if (import.meta.env.DEV) {
+  if (import.meta.env.DEV && import.meta.env.VITE_ENABLE_PANEL_PREVIEW === 'true') {
     // While the gateway routes are still being registered, answer the panel endpoints from
     // the sample payloads whenever the real service is unreachable.
     const { installPreviewStubs } = await import('@/app/dev-panels/preview-data')

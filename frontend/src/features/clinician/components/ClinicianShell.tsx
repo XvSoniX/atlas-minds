@@ -31,6 +31,9 @@ const CLINICIAN_NAV: ClinicianNavItem[] = [
 ]
 
 const CLINICIAN_ROLES = [
+  'ADMIN',
+  'COUNSELOR',
+  'CLINIC_MANAGER',
   'CLINICIAN',
   'CLINIC_ADMIN',
   'PSYCHOMETRICIAN',

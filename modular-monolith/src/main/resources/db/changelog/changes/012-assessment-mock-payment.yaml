@@ -1,0 +1,14 @@
+databaseChangeLog:
+  - changeSet:
+      id: 012-assessment-mock-payment
+      author: atlasminds
+      changes:
+        - addColumn:
+            tableName: school_students
+            columns:
+              - column:
+                  name: mock_payment
+                  type: boolean
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false

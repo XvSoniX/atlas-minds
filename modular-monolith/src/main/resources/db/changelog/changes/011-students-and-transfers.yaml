@@ -1,0 +1,27 @@
+databaseChangeLog:
+  - changeSet:
+      id: 011-students-and-transfers
+      author: atlasminds
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE school_students (
+                id uuid PRIMARY KEY, school_id uuid NOT NULL REFERENCES organization_applications(id),
+                first_name varchar(100) NOT NULL, last_name varchar(100) NOT NULL,
+                national_id varchar(10) NOT NULL UNIQUE, parent_mobile_one varchar(11) NOT NULL,
+                parent_mobile_two varchar(11), birth_date date, birth_jalali varchar(10),
+                created_at timestamp(6) with time zone NOT NULL
+              );
+              CREATE TABLE student_parents (
+                id uuid PRIMARY KEY, student_id uuid NOT NULL REFERENCES school_students(id),
+                parent_id uuid NOT NULL REFERENCES users(id), created_at timestamp(6) with time zone NOT NULL,
+                CONSTRAINT uk_student_parent UNIQUE(student_id, parent_id)
+              );
+              CREATE TABLE school_transfer_requests (
+                id uuid PRIMARY KEY, student_id uuid NOT NULL REFERENCES school_students(id),
+                source_school_id uuid NOT NULL REFERENCES organization_applications(id),
+                destination_school_id uuid NOT NULL REFERENCES organization_applications(id),
+                parent_id uuid NOT NULL REFERENCES users(id), status varchar(32) NOT NULL,
+                note varchar(1000), created_at timestamp(6) with time zone NOT NULL,
+                updated_at timestamp(6) with time zone NOT NULL
+              );

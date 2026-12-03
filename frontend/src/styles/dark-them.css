@@ -200,7 +200,7 @@
 .back-button {
   position: fixed;
   inset-inline-start: 1rem;
-  bottom: 1rem;
+  bottom: 5rem;
   z-index: 30;
   display: inline-flex;
   align-items: center;

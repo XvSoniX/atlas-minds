@@ -81,7 +81,10 @@ def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Missing Authorization header."
         )
-    return token_verifier.verify_token(credentials.credentials)
+    user = token_verifier.verify_token(credentials.credentials)
+    if not any(user.has_role(role) for role in ("ADMIN", "SCHOOL_MANAGER", "CLINIC_MANAGER", "COUNSELOR", "PARENT")):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="An approved role is required.")
+    return user
 
 def require_role(role_name: str):
     """Dependency factory for RBAC (e.g. ROLE_ADMIN)."""

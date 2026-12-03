@@ -72,12 +72,12 @@ class RegistrationServiceTest {
     @Test
     void registersUserCredentialAndDefaultRole() {
         RegistrationRequestDTO request = new RegistrationRequestDTO(
-                "  Ada@Example.com ",
-                IdentifierTypeEnum.EMAIL,
+                "  ada-user ",
+                IdentifierTypeEnum.USERNAME,
                 "raw-password"
         );
         RoleEntity role = role();
-        when(credentialRepository.findByIdentifierTypeAndIdentifier(IdentifierTypeEnum.EMAIL, "ada@example.com"))
+        when(credentialRepository.findByIdentifierTypeAndIdentifier(IdentifierTypeEnum.USERNAME, "ada-user"))
                 .thenReturn(Optional.empty());
         when(roleRepository.findByName("ROLE_USER")).thenReturn(Optional.of(role));
         when(passwordEncoder.encode("raw-password")).thenReturn("argon2-hash");
@@ -94,8 +94,8 @@ class RegistrationServiceTest {
         CredentialEntity credential = credentialCaptor.getValue();
 
         assertThat(response.id()).isNotNull();
-        assertThat(response.identifier()).isEqualTo("ada@example.com");
-        assertThat(response.identifierType()).isEqualTo(IdentifierTypeEnum.EMAIL);
+        assertThat(response.identifier()).isEqualTo("ada-user");
+        assertThat(response.identifierType()).isEqualTo(IdentifierTypeEnum.USERNAME);
         assertThat(response.status()).isEqualTo(AccountStatusEnum.PENDING_VERIFICATION);
         assertThat(credential.getPasswordHash()).isEqualTo("argon2-hash");
         assertThat(credential.getVerified()).isFalse();

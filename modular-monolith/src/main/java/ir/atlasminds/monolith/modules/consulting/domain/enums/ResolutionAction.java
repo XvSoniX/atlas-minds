@@ -4,5 +4,7 @@ public enum ResolutionAction {
     NEEDS_REVISION,
     NEEDS_EVIDENCE,
     READY_FOR_PILOT_REVIEW,
-    HOLD
+    HOLD,
+    ACCEPTED,
+    REJECTED
 }

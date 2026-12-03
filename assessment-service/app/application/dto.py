@@ -18,6 +18,8 @@ class StartAssessmentCommand(BaseModel):
     profile_code: str = Field(..., min_length=1, description="Target assessment profile code")
     algorithm_version: Optional[str] = Field(default=None, description="Optional algorithm version override")
     random_seed: Optional[int] = Field(default=None, description="Optional deterministic seed")
+    school_id: Optional[str] = None
+    school_name: Optional[str] = None
 
 
 class StartAssessmentResultDTO(BaseModel):
@@ -247,6 +249,8 @@ class AssessmentReportDTO(BaseModel):
     report_id: str
     user_id: str
     assessment_session_id: str
+    school_id: Optional[str] = None
+    school_name: Optional[str] = None
     assessment_profile_id: int
     completed_at: datetime
     total_answered_questions: int
