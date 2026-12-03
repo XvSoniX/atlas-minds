@@ -54,10 +54,11 @@ public final class IsolatedSchemaBootstrap {
                     liquibase.validate();
                     try (var statement = connection.createStatement();
                          var result = statement.executeQuery("select count(*) from public.databasechangelog")) {
-                        if (!result.next() || result.getLong(1) != liquibase.getDatabaseChangeLog().getChangeSets().size()
-                                || !liquibase.listUnrunChangeSets(new Contexts(), new LabelExpression()).isEmpty()) {
+                        long pending = liquibase.listUnrunChangeSets(new Contexts(), new LabelExpression()).size();
+                        if (!result.next() || result.getLong(1) + pending != liquibase.getDatabaseChangeLog().getChangeSets().size()) {
                             throw new IllegalStateException("Refusing an incomplete or unexpected migration history: " + module.database());
                         }
+                        if (pending > 0) liquibase.update(new Contexts(), new LabelExpression());
                     }
                 }
             }

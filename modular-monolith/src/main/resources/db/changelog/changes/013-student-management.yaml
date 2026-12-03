@@ -1,0 +1,16 @@
+databaseChangeLog:
+  - changeSet:
+      id: 013-student-management
+      author: atlasminds
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE school_students ADD COLUMN active boolean NOT NULL DEFAULT true;
+              ALTER TABLE school_transfer_requests ALTER COLUMN parent_id DROP NOT NULL;
+              CREATE TABLE student_mobile_change_requests (
+                id uuid PRIMARY KEY, student_id uuid NOT NULL REFERENCES school_students(id),
+                school_id uuid NOT NULL REFERENCES organization_applications(id),
+                parent_id uuid NOT NULL REFERENCES users(id), old_mobile varchar(11) NOT NULL,
+                new_mobile varchar(11) NOT NULL, status varchar(32) NOT NULL,
+                created_at timestamp(6) with time zone NOT NULL, updated_at timestamp(6) with time zone NOT NULL
+              );

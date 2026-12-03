@@ -1,0 +1,256 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router'
+import { AppSidebar } from '@/components/layout/app-sidebar'
+import { AccountActions } from '@/components/layout/account-actions'
+import { GlassBackdrop } from '@/components/layout/glass-backdrop'
+import { useAuth } from '@/features/auth'
+import { refreshSession } from '@/features/auth/lib/token-store'
+import { ageAtTehranDate, jalaliToIso, latinDigits, persianDigits } from '@/lib/jalali-date'
+import { request, upload, type Application, type BusinessRole, type Organization, type Payment, type Session, type Student, type Transfer } from './api'
+import '@/styles/profile.css'
+import './workspace.css'
+
+const roleNames: Record<BusinessRole, string> = { PARENT: 'والد', SCHOOL_MANAGER: 'مدیر مدرسه', CLINIC_MANAGER: 'مدیر کلینیک', COUNSELOR: 'مشاور' }
+const statusNames: Record<string, string> = { DRAFT: 'در حال تکمیل', PENDING: 'در انتظار بررسی', CHANGES_REQUESTED: 'نیازمند اصلاح', APPROVED: 'تأیید شده', REJECTED: 'رد شده', PARENT_REQUESTED: 'در انتظار مدیر مدرسه فعلی', PARENT_APPROVAL_PENDING: 'در انتظار تأیید والد', DESTINATION_PENDING: 'در انتظار مدرسه مقصد', COMPLETED: 'تکمیل شده', PARENT_REJECTED: 'رد شده توسط والد', SOURCE_REJECTED: 'رد شده توسط مدرسه مبدأ', DESTINATION_REJECTED: 'رد شده توسط مدرسه مقصد', PAID: 'پرداخت شده', FAILED: 'ناموفق', STARTED: 'شروع شده', IN_PROGRESS: 'در حال انجام', NOT_STARTED: 'شروع نشده' }
+const label = (value: string) => statusNames[value] || value
+const emptyRole = { firstName: '', lastName: '', nationalId: '', mobile: '', organizationName: '' }
+const emptyOrg = { name: '', centerType: '', licenseNumber: '', licenseIssuer: '', licenseExpiresOn: '', address: '', telephone: '' }
+
+function Card({ title, children }: { title: string; children: ReactNode }) {
+  return <section className="business-card glass"><h2>{title}</h2>{children}</section>
+}
+function Field({ label: text, value, onChange, placeholder, type = 'text' }: { label: string; value: string; onChange: (value: string) => void; placeholder?: string; type?: string }) {
+  return <label className="business-field"><span>{text}</span><input type={type} value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} /></label>
+}
+function Action({ children, onClick, disabled = false }: { children: ReactNode; onClick: () => void; disabled?: boolean }) {
+  return <button className="business-button" type="button" disabled={disabled} onClick={onClick}>{children}</button>
+}
+
+export default function WorkspacePage() {
+  const { user, hasRole } = useAuth()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const selectedInitialRole = useRef(false)
+  const [applications, setApplications] = useState<Application[]>([])
+  const [organizations, setOrganizations] = useState<Organization[]>([])
+  const [children, setChildren] = useState<Student[]>([])
+  const [role, setRole] = useState<BusinessRole>('PARENT')
+  const [draft, setDraft] = useState(emptyRole)
+  const [otp, setOtp] = useState('')
+  const [file, setFile] = useState<File | null>(null)
+  const [clinics, setClinics] = useState<{ id: string; name: string }[]>([])
+  const [selectedClinic, setSelectedClinic] = useState('')
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const current = applications.find((item) => item.role === role)
+  const roleDraftChanged = current && (draft.firstName.trim() !== (current.firstName || '') || draft.lastName.trim() !== (current.lastName || '') || latinDigits(draft.nationalId).trim() !== (current.nationalId || '') || latinDigits(draft.mobile).trim() !== (current.mobile || '') || draft.organizationName.trim() !== (current.organizationName || ''))
+  const approvedParent = hasRole('PARENT')
+  const approvedManager = hasRole('SCHOOL_MANAGER', 'CLINIC_MANAGER')
+
+  const load = useCallback(async () => {
+    const next = await request<Application[]>('auth/role-applications')
+    setApplications(next)
+    if (approvedManager) setOrganizations(await request<Organization[]>('auth/organization-applications'))
+    if (approvedParent) setChildren(await request<Student[]>('auth/children'))
+  }, [approvedManager, approvedParent])
+  useEffect(() => { load().catch((reason: Error) => setError(reason.message)).finally(() => setLoading(false)) }, [load])
+  useEffect(() => { if (role === 'COUNSELOR') request<typeof clinics>('auth/available-clinics').then(setClinics).catch((reason: Error) => setError(reason.message)) }, [role])
+  useEffect(() => {
+    if (!loading && !selectedInitialRole.current) {
+      selectedInitialRole.current = true
+      const relevant = applications.find((item) => item.status === 'PENDING' || item.status === 'CHANGES_REQUESTED') || applications[0]
+      if (relevant) setRole(relevant.role)
+    }
+  }, [loading, applications])
+  useEffect(() => {
+    if (!loading && location.hash) requestAnimationFrame(() => document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+  }, [loading, location.hash])
+  useEffect(() => {
+    if (!notice) return
+    const timer = window.setTimeout(() => setNotice(''), 5000)
+    return () => window.clearTimeout(timer)
+  }, [notice])
+  useEffect(() => {
+    setDraft(current ? { firstName: current.firstName || '', lastName: current.lastName || '', nationalId: current.nationalId || '', mobile: current.mobile || '', organizationName: current.organizationName || '' } : emptyRole)
+    setFile(null); setOtp('')
+  }, [current?.id, role])
+
+  const run = async (operation: () => Promise<unknown>, message = 'عملیات با موفقیت انجام شد.') => {
+    setBusy(true); setError(''); setNotice('')
+    try {
+      await operation()
+      setNotice(message)
+      try { await load() } catch { setError('عملیات ثبت شد، اما دریافت اطلاعات تازه ناموفق بود. صفحه را دوباره بارگذاری کنید.') }
+    }
+    catch (reason) { setError(reason instanceof Error ? reason.message : 'خطایی رخ داد.') }
+    finally { setBusy(false) }
+  }
+  const saveRole = (event: FormEvent) => { event.preventDefault(); void run(async () => { await request(`auth/role-applications/${role}`, 'PUT', { ...draft, mobile: latinDigits(draft.mobile), nationalId: latinDigits(draft.nationalId) }) }, 'پیش‌نویس ذخیره شد.') }
+  const refreshRoles = () => void run(async () => { if (!await refreshSession()) throw new Error('نشست کاربری منقضی شده است؛ دوباره وارد شوید.') }, 'وضعیت نقش‌ها به‌روزرسانی شد.')
+
+  return <GlassBackdrop className="profile-page" shapes><div className="profile-layout" dir="rtl"><AppSidebar /><main className="profile-main business-main">
+    <header className="profile-topbar"><Link to="/" className="profile-breadcrumb">خانه</Link><AccountActions /></header><section className="profile-heading"><div><span className="eyebrow"><span /> فضای شخصی شما</span><h1>میز کار من</h1><p>درخواست‌ها و فعالیت‌های خود را از اینجا مدیریت کنید.</p></div><Link className="business-link" to="/">بازگشت به خانه</Link></section>
+    {(busy || error || notice) && <div className={`business-toast ${error ? 'is-error' : ''}`} role={error ? 'alert' : 'status'} aria-live="polite">{busy && <span className="business-spinner" aria-hidden="true" />}<span>{busy ? 'در حال انجام عملیات…' : error || notice}</span>{!busy && <button type="button" aria-label="بستن پیام" onClick={() => { setError(''); setNotice('') }}>×</button>}</div>}
+    {loading ? <Card title="در حال دریافت اطلاعات">لطفاً کمی صبر کنید…</Card> : <>
+      <Card title="نقش‌ها و احراز هویت"><p>برای هر نقش درخواست جداگانه ثبت کنید. دسترسی پس از تأیید فعال می‌شود.</p>
+        <div className="business-tags">{applications.map((item) => <button type="button" key={item.id} className={role === item.role ? 'selected' : ''} onClick={() => setRole(item.role)}>{roleNames[item.role]}: {label(item.status)}</button>)}{!applications.length && <span>هنوز درخواستی ثبت نشده است.</span>}</div>
+        <label className="business-field"><span>نقش درخواستی</span><select value={role} onChange={(event) => setRole(event.target.value as BusinessRole)}>{Object.entries(roleNames).map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></label>
+        {current?.status === 'APPROVED' || current?.status === 'PENDING' ? <p className="business-note">{current.status === 'PENDING' ? role === 'COUNSELOR' ? 'درخواست شما ثبت شده است؛ لطفاً تا بررسی مدیر کلینیک صبر کنید.' : 'اطلاعات شما ثبت شده است؛ لطفاً تا بررسی درخواست صبر کنید.' : 'این نقش تأیید شده است.'}</p> : <form className="business-form" onSubmit={saveRole}>
+          <div className="business-grid"><Field label="نام" value={draft.firstName} onChange={(firstName) => setDraft({ ...draft, firstName })} /><Field label="نام خانوادگی" value={draft.lastName} onChange={(lastName) => setDraft({ ...draft, lastName })} /><Field label="کد ملی" value={draft.nationalId} onChange={(nationalId) => setDraft({ ...draft, nationalId })} /><Field label="شماره موبایل" value={draft.mobile} onChange={(mobile) => setDraft({ ...draft, mobile })} />{(role === 'SCHOOL_MANAGER' || role === 'CLINIC_MANAGER') && <Field label="نام مدرسه یا کلینیک" value={draft.organizationName} onChange={(organizationName) => setDraft({ ...draft, organizationName })} />}</div>
+          {current?.reviewNote && <p className="business-note">نظر بررسی‌کننده: {current.reviewNote}</p>}
+          <button className="business-button" disabled={busy}>ذخیره پیش‌نویس</button>
+        </form>}
+        {current && !['APPROVED', 'PENDING'].includes(current.status) && <div className="business-actions"><p className="business-step">۱. شماره موبایل را تأیید کنید {current.mobileVerified && '✓'}</p>
+          <Action disabled={busy} onClick={() => void run(() => { if (latinDigits(draft.mobile) !== current.mobile) throw new Error('ابتدا تغییر شماره موبایل را با دکمه ذخیره پیش‌نویس ثبت کنید.'); if (!/^09[0-9]{9}$/.test(current.mobile || '')) throw new Error('شماره موبایل باید ۱۱ رقم باشد و با ۰۹ شروع شود؛ آن را اصلاح و پیش‌نویس را ذخیره کنید.'); return request(`auth/role-applications/${current.id}/otp`, 'POST') }, 'کد تأیید ارسال شد.')}>دریافت کد تأیید</Action>
+          <Field label="کد تأیید" value={otp} onChange={setOtp} /><Action disabled={busy || !otp} onClick={() => void run(() => request(`auth/role-applications/${current.id}/otp/verify`, 'POST', { code: latinDigits(otp) }), 'شماره موبایل تأیید شد.')}>تأیید شماره</Action>
+          {(role === 'SCHOOL_MANAGER' || role === 'CLINIC_MANAGER') && <><p className="business-step">۲. مدرک سمت را ثبت کنید {current.hasDocument && '✓'}</p><label className="business-field"><span>مدرک سمت (تصویر یا PDF)</span><input type="file" accept="image/png,image/jpeg,application/pdf" onChange={(event) => setFile(event.target.files?.[0] || null)} /></label><Action disabled={busy || !file} onClick={() => file && void run(() => upload(`auth/role-applications/${current.id}/document`, file), 'مدرک ثبت شد.')}>ثبت مدرک</Action></>}
+          {role === 'COUNSELOR' && <label className="business-field"><span>کلینیک موردنظر</span><select value={selectedClinic} onChange={(event) => setSelectedClinic(event.target.value)}><option value="">کلینیک تأییدشده را انتخاب کنید</option>{clinics.map((clinic) => <option key={clinic.id} value={clinic.id}>{clinic.name}</option>)}</select></label>}
+          <p className="business-step">{role === 'SCHOOL_MANAGER' || role === 'CLINIC_MANAGER' ? '۳' : '۲'}. پس از تکمیل اطلاعات، درخواست را ارسال کنید.</p>{roleDraftChanged && <p className="business-note">برای ارسال، ابتدا تغییرات اطلاعات را ذخیره کنید.</p>}<Action disabled={busy || !current.mobileVerified || (role === 'COUNSELOR' && !selectedClinic) || ((role === 'SCHOOL_MANAGER' || role === 'CLINIC_MANAGER') && !current.hasDocument)} onClick={() => void run(() => { if (roleDraftChanged) throw new Error('ابتدا تغییرات اطلاعات را با دکمه ذخیره پیش‌نویس ثبت کنید.'); return role === 'COUNSELOR' ? request(`auth/role-applications/${current.id}/clinic-request`, 'POST', { clinicId: selectedClinic }) : request(`auth/role-applications/${current.id}/submit`, 'POST') }, role === 'COUNSELOR' ? 'درخواست برای مدیر کلینیک ارسال شد.' : 'درخواست ارسال شد.')}>ارسال درخواست برای بررسی</Action>
+        </div>}
+        <Action disabled={busy} onClick={refreshRoles}>به‌روزرسانی نقش‌ها</Action>
+      </Card>
+      {hasRole('ADMIN') && <div id="admin-review" className="business-section"><AdminPanel busy={busy} run={run} /></div>}
+      {approvedParent && <div id="children" className="business-section"><ParentPanel children={children} busy={busy} run={run} navigate={navigate} /></div>}
+      {approvedManager && <div id="organizations" className="business-section"><OrganizationPanel organizations={organizations} hasRole={hasRole} busy={busy} run={run} /></div>}
+      {hasRole('COUNSELOR', 'CLINIC_MANAGER', 'ADMIN') && <div id="clinical-reports" className="business-section"><ClinicalPanel /></div>}
+      {!user && <p>برای ادامه وارد حساب شوید.</p>}
+    </>}
+  </main></div></GlassBackdrop>
+}
+
+type Run = (operation: () => Promise<unknown>, message?: string) => Promise<void>
+function ClinicalPanel() {
+  const [groups, setGroups] = useState<{ school_id: string | null; school_name: string | null; reports: { session_id: string; student_id: string; completed_at: string }[] }[]>([])
+  const [error, setError] = useState('')
+  useEffect(() => { request<typeof groups>('assessments/clinical/reports/grouped').then(setGroups).catch((reason: Error) => setError(reason.message)) }, [])
+  return <Card title="میز کار تخصصی"><Link className="business-link" to="/clinician">ورود به پنل مشاور و بررسی سؤال‌ها</Link><h3>کارنامه‌های دانش‌آموزان به تفکیک مدرسه</h3>{error && <div className="profile-feedback error" role="alert">{error}</div>}{!error && !groups.length && <p>کارنامه‌ای برای نمایش وجود ندارد.</p>}{groups.map((group) => <div key={group.school_id || group.school_name || 'unknown'}><h3>{group.school_name || 'مدرسه ثبت نشده'}</h3>{group.reports.map((report) => <div className="business-entry" key={report.session_id}><span>شناسه دانش‌آموز: {report.student_id} · {new Date(report.completed_at).toLocaleDateString('fa-IR')}</span><Link className="business-link" to={`/assessment/report?session=${encodeURIComponent(report.session_id)}&clinical=1`}>مشاهده کارنامه</Link></div>)}</div>)}</Card>
+}
+function ParentPanel({ children, busy, run, navigate }: { children: Student[]; busy: boolean; run: Run; navigate: ReturnType<typeof useNavigate> }) {
+  const [form, setForm] = useState({ firstName: '', lastName: '', nationalId: '', birthDateJalali: '' })
+  const [schools, setSchools] = useState<{ id: string; name: string }[]>([])
+  const [transfers, setTransfers] = useState<Transfer[]>([])
+  const [mobiles, setMobiles] = useState<{ id: string; status: string; oldMobile: string; newMobile: string }[]>([])
+  const [destination, setDestination] = useState('')
+  const [selected, setSelected] = useState('')
+  const [discount, setDiscount] = useState('')
+  const [payments, setPayments] = useState<Payment[]>([])
+  const [sessions, setSessions] = useState<Session[]>([])
+  const [price, setPrice] = useState<number | null>(null)
+  const [panelError, setPanelError] = useState('')
+  const reload = useCallback(async () => {
+    const [schoolList, transferList, mobileList] = await Promise.all([request<typeof schools>('auth/schools'), request<Transfer[]>('auth/children/transfers'), request<typeof mobiles>('auth/children/mobile-changes')])
+    setSchools(schoolList); setTransfers(transferList); setMobiles(mobileList)
+  }, [])
+  useEffect(() => { reload().catch((error: Error) => setPanelError(error.message)); request<{ amount: number }>('assessments/payments/price').then((result) => setPrice(result.amount)).catch((error: Error) => setPanelError(error.message)) }, [reload])
+  const loadChild = useCallback(async (id: string) => {
+    const [paymentList, sessionList] = await Promise.all([request<Payment[]>(`assessments/payments/children/${id}`), request<Session[]>(`assessments/children/${id}`)])
+    setPayments(paymentList); setSessions(sessionList)
+  }, [])
+  useEffect(() => { if (selected) loadChild(selected).catch((error: Error) => setPanelError(error.message)); else { setPayments([]); setSessions([]) } }, [selected, loadChild])
+  const childRun = (op: () => Promise<unknown>, message?: string) => void run(async () => { await op(); await reload(); if (selected) await loadChild(selected) }, message)
+  return <><Card title="فرزندان من">{panelError && <div className="profile-feedback error">{panelError}</div>}<p>مشخصات فرزند باید با اطلاعات ثبت‌شده مدرسه و شماره تأییدشده شما یکسان باشد.</p>
+    <form className="business-form" onSubmit={(event) => { event.preventDefault(); childRun(() => { const iso = jalaliToIso(form.birthDateJalali); const age = iso ? ageAtTehranDate(iso) : null; if (age === null || age < 8 || age > 18) throw new Error('تاریخ تولد شمسی معتبر وارد کنید؛ سن فرزند باید بین ۸ تا ۱۸ سال باشد.'); return request('auth/children', 'POST', { ...form, nationalId: latinDigits(form.nationalId), birthDateJalali: latinDigits(form.birthDateJalali).replace(/-/g, '/') }) }, 'فرزند به حساب شما متصل شد.') }}><div className="business-grid">
+      <Field label="نام فرزند" value={form.firstName} onChange={(firstName) => setForm({ ...form, firstName })} /><Field label="نام خانوادگی" value={form.lastName} onChange={(lastName) => setForm({ ...form, lastName })} /><Field label="کد ملی فرزند" value={form.nationalId} onChange={(nationalId) => setForm({ ...form, nationalId })} /><Field label="تاریخ تولد شمسی" placeholder="۱۳۹۴/۰۱/۰۱" value={persianDigits(form.birthDateJalali)} onChange={(birthDateJalali) => setForm({ ...form, birthDateJalali })} />
+    </div><button className="business-button" disabled={busy}>افزودن فرزند</button></form>
+    <div className="business-list">{children.map((child) => <button className={`business-row ${selected === child.id ? 'selected' : ''}`} key={child.id} onClick={() => setSelected(child.id)}><strong>{child.firstName} {child.lastName}</strong><span>{child.schoolName} · {child.birthDateJalali || 'تاریخ ثبت نشده'}{!child.active && ' · غیرفعال'}</span></button>)}</div>
+    {selected && <><h3>آزمون و پرداخت</h3><p>قیمت آزمون: {price === null ? 'نامشخص' : `${price.toLocaleString('fa-IR')} ریال`}</p><Field label="کد تخفیف (اختیاری)" value={discount} onChange={setDiscount} /><Action disabled={busy || !children.find((child) => child.id === selected)?.active} onClick={() => childRun(() => request('assessments/payments', 'POST', { student_id: selected, ...(discount.trim() ? { discount_code: discount.trim() } : {}) }), 'درخواست پرداخت ثبت شد.')}>ایجاد پرداخت آزمون</Action>
+      {payments.map((payment) => <div className="business-entry" key={payment.id}><span>{label(payment.status)} · {payment.amount.toLocaleString('fa-IR')} ریال</span>{payment.status === 'PENDING' && <><Action disabled={busy} onClick={() => childRun(() => request(`assessments/payments/${payment.id}/mock-result`, 'POST', { success: true }), 'پرداخت آزمایشی موفق ثبت شد.')}>پرداخت آزمایشی موفق</Action><Action disabled={busy} onClick={() => childRun(() => request(`assessments/payments/${payment.id}/mock-result`, 'POST', { success: false }), 'پرداخت آزمایشی ناموفق ثبت شد.')}>پرداخت آزمایشی ناموفق</Action></>}{payment.status === 'PAID' && <Action disabled={busy} onClick={() => childRun(async () => { const session = await request<{ session_id: string }>('assessments/start', 'POST', { student_id: selected, payment_id: payment.id }); navigate(`/assessment?session=${encodeURIComponent(session.session_id)}`) })}>شروع آزمون</Action>}</div>)}
+      <h3>آزمون‌ها و کارنامه‌ها</h3>{sessions.map((session) => <div className="business-entry" key={session.session_id}><span>{label(session.status)} · {session.school_name || 'مدرسه ثبت نشده'}</span>{session.status === 'COMPLETED' ? <Link className="business-link" to={`/assessment/report?session=${encodeURIComponent(session.session_id)}`}>مشاهده کارنامه</Link> : session.status === 'IN_PROGRESS' && <Link className="business-link" to={`/assessment?session=${encodeURIComponent(session.session_id)}`}>ادامه آزمون</Link>}</div>)}
+      <h3>درخواست انتقال مدرسه</h3><label className="business-field"><span>مدرسه مقصد</span><select value={destination} onChange={(event) => setDestination(event.target.value)}><option value="">انتخاب مدرسه</option>{schools.map((school) => <option value={school.id} key={school.id}>{school.name}</option>)}</select></label><Action disabled={busy || !destination} onClick={() => childRun(() => request(`auth/children/${selected}/transfers`, 'POST', { destinationSchoolId: destination }), 'درخواست انتقال ثبت شد.')}>ثبت درخواست انتقال</Action>
+    </>}
+  </Card><Card title="درخواست‌های من">{transfers.map((item) => <div className="business-entry" key={item.id}><span>{item.studentFirstName} {item.studentLastName}: {item.sourceSchoolName} ← {item.destinationSchoolName} · {label(item.status)}</span>{item.status === 'PARENT_APPROVAL_PENDING' && <><Action disabled={busy} onClick={() => childRun(() => request(`auth/children/transfers/${item.id}/decision`, 'POST', { approve: true }))}>تأیید</Action><Action disabled={busy} onClick={() => { const note = window.prompt('دلیل رد درخواست را وارد کنید'); if (note?.trim()) childRun(() => request(`auth/children/transfers/${item.id}/decision`, 'POST', { approve: false, note })) }}>رد</Action></>}</div>)}
+    {mobiles.filter((item) => item.status === 'PENDING').map((item) => <div className="business-entry" key={item.id}><span>درخواست تغییر شماره {item.oldMobile} به {item.newMobile}</span><Action disabled={busy} onClick={() => childRun(() => request(`auth/children/mobile-changes/${item.id}/decision`, 'POST', { approve: true }))}>تأیید</Action><Action disabled={busy} onClick={() => childRun(() => request(`auth/children/mobile-changes/${item.id}/decision`, 'POST', { approve: false }))}>رد</Action></div>)}
+    {!transfers.length && !mobiles.length && <p>درخواستی وجود ندارد.</p>}
+  </Card></>
+}
+
+function OrganizationPanel({ organizations, hasRole, busy, run }: { organizations: Organization[]; hasRole: (...roles: string[]) => boolean; busy: boolean; run: Run }) {
+  const [kind, setKind] = useState<'SCHOOL' | 'CLINIC'>(hasRole('SCHOOL_MANAGER') ? 'SCHOOL' : 'CLINIC')
+  const [draft, setDraft] = useState(emptyOrg)
+  const [selected, setSelected] = useState('')
+  const [doc, setDoc] = useState<File | null>(null)
+  const [students, setStudents] = useState<Student[]>([])
+  const [transfers, setTransfers] = useState<Transfer[]>([])
+  const [counselors, setCounselors] = useState<{ id: string; firstName: string; lastName: string; mobile: string; status: string }[]>([])
+  const [student, setStudent] = useState({ firstName: '', lastName: '', nationalId: '', parentMobileOne: '', parentMobileTwo: '' })
+  const [counselor, setCounselor] = useState({ firstName: '', lastName: '', mobile: '' })
+  const [counselorId, setCounselorId] = useState('')
+  const [studentId, setStudentId] = useState('')
+  const [destination, setDestination] = useState('')
+  const [status, setStatus] = useState<Record<string, string>>({})
+  const [destinations, setDestinations] = useState<{ id: string; name: string }[]>([])
+  const [oldMobile, setOldMobile] = useState('')
+  const [newMobile, setNewMobile] = useState('')
+  const [panelError, setPanelError] = useState('')
+  const org = organizations.find((item) => item.id === selected)
+  const loadOrganization = useCallback(async () => {
+    if (!org || org.status !== 'APPROVED') return
+    if (org.kind === 'SCHOOL') {
+      const [list, requests, schools] = await Promise.all([request<Student[]>(`auth/schools/${org.id}/students`), request<Transfer[]>(`auth/schools/${org.id}/transfers`), request<typeof destinations>(`auth/schools/${org.id}/destinations`)])
+      setStudents(list); setTransfers(requests); setDestinations(schools)
+      try { const states = await request<{ student_id: string; status: string }[]>(`assessments/school-status?school_id=${org.id}`); setStatus(Object.fromEntries(states.map((item) => [item.student_id, item.status]))); setPanelError('') }
+      catch (reason) { setStatus({}); setPanelError(reason instanceof Error ? reason.message : 'دریافت وضعیت آزمون ممکن نشد.') }
+    } else setCounselors(await request<typeof counselors>(`auth/clinics/${org.id}/counselors`))
+  }, [org?.id, org?.kind, org?.status])
+  useEffect(() => { loadOrganization().catch((error: Error) => setPanelError(error.message)) }, [loadOrganization])
+  const orgRun = (operation: () => Promise<unknown>, message?: string) => void run(async () => { await operation(); await loadOrganization() }, message)
+  const editOrg = (item: Organization) => { setSelected(item.id); setKind(item.kind); setDraft({ name: item.name, centerType: item.centerType || '', licenseNumber: item.licenseNumber || '', licenseIssuer: item.licenseIssuer || '', licenseExpiresOn: item.licenseExpiresOn || '', address: item.address || '', telephone: item.telephone || '' }) }
+  const orgInput = { ...draft, licenseExpiresOn: draft.licenseExpiresOn || null }
+  return <><Card title="مدرسه‌ها و کلینیک‌های من"><p>تأیید سازمان جدا از تأیید هویت مدیر است.</p><div className="business-list">{organizations.map((item) => <button className={`business-row ${selected === item.id ? 'selected' : ''}`} key={item.id} onClick={() => editOrg(item)}><strong>{item.name}</strong><span>{item.kind === 'SCHOOL' ? 'مدرسه' : 'کلینیک'} · {label(item.status)}</span></button>)}</div>
+    <div className="business-actions"><Action onClick={() => { setSelected(''); setDraft(emptyOrg) }}>ثبت سازمان جدید</Action><label className="business-field"><span>نوع سازمان</span><select value={kind} onChange={(event) => setKind(event.target.value as 'SCHOOL' | 'CLINIC')} disabled={!!selected}>{hasRole('SCHOOL_MANAGER') && <option value="SCHOOL">مدرسه</option>}{hasRole('CLINIC_MANAGER') && <option value="CLINIC">کلینیک</option>}</select></label></div>
+    {(!org || !['APPROVED', 'PENDING'].includes(org.status)) && <form className="business-form" onSubmit={(event) => { event.preventDefault(); orgRun(async () => { const saved = await request<Organization>(selected ? `auth/organization-applications/${selected}` : `auth/organization-applications/${kind}`, selected ? 'PUT' : 'POST', orgInput); setSelected(saved.id) }, 'اطلاعات سازمان ذخیره شد.') }}><div className="business-grid">
+      <Field label="نام رسمی" value={draft.name} onChange={(name) => setDraft({ ...draft, name })} /><Field label="نشانی" value={draft.address} onChange={(address) => setDraft({ ...draft, address })} /><Field label="تلفن ثابت" value={draft.telephone} onChange={(telephone) => setDraft({ ...draft, telephone })} />
+      {kind === 'CLINIC' && <><Field label="نوع مرکز" value={draft.centerType} onChange={(centerType) => setDraft({ ...draft, centerType })} /><Field label="شماره مجوز" value={draft.licenseNumber} onChange={(licenseNumber) => setDraft({ ...draft, licenseNumber })} /><Field label="مرجع صادرکننده" value={draft.licenseIssuer} onChange={(licenseIssuer) => setDraft({ ...draft, licenseIssuer })} /><Field label="تاریخ اعتبار مجوز" type="date" value={draft.licenseExpiresOn} onChange={(licenseExpiresOn) => setDraft({ ...draft, licenseExpiresOn })} /></>}
+    </div><button className="business-button" disabled={busy}>ذخیره پیش‌نویس</button></form>}
+    {org && !['APPROVED', 'PENDING'].includes(org.status) && <div className="business-actions"><label className="business-field"><span>مدرک سازمان</span><input type="file" accept="image/png,image/jpeg,application/pdf" onChange={(event) => setDoc(event.target.files?.[0] || null)} /></label><Action disabled={!doc || busy} onClick={() => doc && orgRun(() => upload(`auth/organization-applications/${org.id}/document`, doc))}>ثبت مدرک</Action><Action disabled={busy} onClick={() => orgRun(() => request(`auth/organization-applications/${org.id}/submit`, 'POST'), 'درخواست سازمان ارسال شد.')}>ارسال برای بررسی</Action>{org.reviewNote && <p>{org.reviewNote}</p>}</div>}
+  </Card>
+  {org?.status === 'APPROVED' && org.kind === 'SCHOOL' && <Card title={`مدیریت مدرسه ${org.name}`}>{panelError && <div className="profile-feedback error">{panelError}</div>}<form className="business-form" onSubmit={(event) => { event.preventDefault(); orgRun(() => request(`auth/schools/${org.id}/students${studentId ? `/${studentId}` : ''}`, studentId ? 'PUT' : 'POST', { ...student, parentMobileTwo: student.parentMobileTwo || null }), 'اطلاعات دانش‌آموز ثبت شد.') }}><div className="business-grid"><Field label="نام دانش‌آموز" value={student.firstName} onChange={(firstName) => setStudent({ ...student, firstName })} /><Field label="نام خانوادگی" value={student.lastName} onChange={(lastName) => setStudent({ ...student, lastName })} /><Field label="کد ملی" value={student.nationalId} onChange={(nationalId) => setStudent({ ...student, nationalId })} /><Field label="موبایل والد اول" value={student.parentMobileOne} onChange={(parentMobileOne) => setStudent({ ...student, parentMobileOne })} /><Field label="موبایل والد دوم" value={student.parentMobileTwo} onChange={(parentMobileTwo) => setStudent({ ...student, parentMobileTwo })} /></div><button className="business-button" disabled={busy}>{studentId ? 'ذخیره ویرایش' : 'ثبت دانش‌آموز'}</button></form>
+    <div className="business-list">{students.map((item) => <div className="business-entry" key={item.id}><span>{item.firstName} {item.lastName} · {item.nationalId} · {status[item.id] ? label(status[item.id]) : 'وضعیت آزمون نامشخص'}</span><Action disabled={busy} onClick={() => { if (window.confirm('دانش‌آموز از فهرست فعال خارج شود؟')) orgRun(() => request(`auth/schools/${org.id}/students/${item.id}`, 'DELETE')) }}>غیرفعال‌سازی</Action><Action disabled={busy} onClick={() => { void run(async () => { const details = await request<typeof student>(`auth/schools/${org.id}/students/${item.id}`); setStudentId(item.id); setStudent({ ...details, parentMobileTwo: details.parentMobileTwo || '' }); setDestination('') }, 'دانش‌آموز انتخاب شد.') }}>انتخاب برای ویرایش یا انتقال</Action></div>)}</div>
+    {studentId && <><p>برای تغییر شماره والد از بخش زیر استفاده کنید؛ ویرایش مشخصات، شماره‌ها را تغییر نمی‌دهد.</p><div className="business-grid"><Field label="شماره فعلی والد (برای افزودن والد دوم خالی بگذارید)" value={oldMobile} onChange={setOldMobile} /><Field label="شماره جدید والد" value={newMobile} onChange={setNewMobile} /></div><Action disabled={busy || !newMobile} onClick={() => orgRun(() => request(`auth/schools/${org.id}/students/${studentId}/mobile-changes`, 'POST', { oldMobile: oldMobile || null, newMobile }), 'درخواست تغییر شماره ثبت شد؛ در صورت نیاز، منتظر تأیید والد بمانید.')}>ثبت تغییر شماره والد</Action><label className="business-field"><span>مدرسه مقصد برای انتقال</span><select value={destination} onChange={(event) => setDestination(event.target.value)}><option value="">انتخاب مدرسه</option>{destinations.map((school) => <option key={school.id} value={school.id}>{school.name}</option>)}</select></label><Action disabled={busy || !destination} onClick={() => orgRun(() => request(`auth/schools/${org.id}/students/${studentId}/transfers`, 'POST', { destinationSchoolId: destination }), 'درخواست انتقال برای تأیید والد ثبت شد.')}>ارسال درخواست انتقال</Action><Action onClick={() => { setStudentId(''); setStudent({ firstName: '', lastName: '', nationalId: '', parentMobileOne: '', parentMobileTwo: '' }) }}>انصراف از انتخاب</Action></>}
+    <h3>درخواست‌های انتقال</h3>{transfers.map((item) => <div className="business-entry" key={item.id}><span>{item.studentFirstName} {item.studentLastName} · {item.sourceSchoolName} ← {item.destinationSchoolName} · {label(item.status)}</span>{((item.status === 'PARENT_REQUESTED' && item.sourceSchoolId === org.id) || (item.status === 'DESTINATION_PENDING' && item.destinationSchoolId === org.id)) && <><Action disabled={busy} onClick={() => orgRun(() => request(`auth/school-transfers/${item.id}/decision`, 'POST', { approve: true }))}>تأیید</Action><Action disabled={busy} onClick={() => { const note = window.prompt('دلیل رد درخواست'); if (note?.trim()) orgRun(() => request(`auth/school-transfers/${item.id}/decision`, 'POST', { approve: false, note })) }}>رد</Action></>}</div>)}
+  </Card>}
+  {org?.status === 'APPROVED' && org.kind === 'CLINIC' && <Card title={`مشاوران ${org.name}`}>{panelError && <div className="profile-feedback error">{panelError}</div>}<form className="business-form" onSubmit={(event) => { event.preventDefault(); orgRun(() => request(`auth/clinics/${org.id}/counselors${counselorId ? `/${counselorId}` : ''}`, counselorId ? 'PUT' : 'POST', counselor), 'مشاور ثبت شد.') }}><div className="business-grid"><Field label="نام" value={counselor.firstName} onChange={(firstName) => setCounselor({ ...counselor, firstName })} /><Field label="نام خانوادگی" value={counselor.lastName} onChange={(lastName) => setCounselor({ ...counselor, lastName })} /><Field label="موبایل" value={counselor.mobile} onChange={(mobile) => setCounselor({ ...counselor, mobile })} /></div><button className="business-button" disabled={busy}>{counselorId ? 'ویرایش مشاور' : 'معرفی مشاور'}</button></form>{counselors.map((item) => <div className="business-entry" key={item.id}><span>{item.firstName} {item.lastName} · {item.mobile} · {item.status === 'COUNSELOR_REQUESTED' ? 'درخواست همکاری در انتظار بررسی' : label(item.status)}</span>{item.status === 'COUNSELOR_REQUESTED' ? <><Action disabled={busy} onClick={() => orgRun(() => request(`auth/clinics/${org.id}/counselors/${item.id}/decision`, 'POST', { approve: true }), 'همکاری مشاور تأیید شد.')}>تأیید همکاری</Action><Action disabled={busy} onClick={() => { const note = window.prompt('دلیل رد درخواست را وارد کنید'); if (note?.trim()) orgRun(() => request(`auth/clinics/${org.id}/counselors/${item.id}/decision`, 'POST', { approve: false, note }), 'درخواست رد شد.') }}>رد درخواست</Action></> : <><Action onClick={() => { setCounselorId(item.id); setCounselor({ firstName: item.firstName, lastName: item.lastName, mobile: item.mobile }) }}>ویرایش</Action><Action disabled={busy} onClick={() => { if (window.confirm('همکاری این مشاور قطع شود؟')) orgRun(() => request(`auth/clinics/${org.id}/counselors/${item.id}`, 'DELETE')) }}>قطع همکاری</Action></>}</div>)}<Action onClick={() => { setCounselorId(''); setCounselor({ firstName: '', lastName: '', mobile: '' }) }}>معرفی مشاور دیگر</Action></Card>}
+  </>
+}
+
+export function AdminPanel({ busy, run }: { busy: boolean; run: Run }) {
+  const [applications, setApplications] = useState<Application[]>([])
+  const [organizations, setOrganizations] = useState<Organization[]>([])
+  const [price, setPrice] = useState('')
+  const [discount, setDiscount] = useState({ code: '', school_id: '', percent: '', expires_at: '' })
+  const [discounts, setDiscounts] = useState<{ id: string; code: string; school_id: string; percent: number; expires_at: string; active: boolean }[]>([])
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
+  const load = useCallback(async () => {
+    const [roles, orgs] = await Promise.allSettled([request<Application[]>('auth/admin/role-applications'), request<Organization[]>('auth/admin/organization-applications/all')])
+    if (roles.status === 'fulfilled') setApplications(roles.value)
+    if (orgs.status === 'fulfilled') setOrganizations(orgs.value)
+    if (roles.status === 'rejected' || orgs.status === 'rejected') throw new Error('دریافت بخشی از درخواست‌ها ناموفق بود؛ صفحه را دوباره بارگذاری کنید.')
+  }, [])
+  useEffect(() => { load().catch((reason: Error) => setError(reason.message)).finally(() => setLoading(false)) }, [load])
+  const loadDiscounts = useCallback(async () => { setDiscounts(await request<typeof discounts>('assessments/payments/admin/discounts')) }, [])
+  useEffect(() => { loadDiscounts().catch((reason: Error) => setError(reason.message)) }, [loadDiscounts])
+  useEffect(() => { request<{ amount: number }>('assessments/payments/price').then((result) => setPrice(String(result.amount))).catch((reason: Error) => setError(reason.message)) }, [])
+  const adminRun = (operation: () => Promise<unknown>, message?: string) => void run(async () => { await operation(); try { await load(); await loadDiscounts() } catch { setError('عملیات ثبت شد، اما دریافت اطلاعات تازه ناموفق بود؛ صفحه را دوباره بارگذاری کنید.') } }, message)
+  const review = (path: string, decision: string) => {
+    const note = decision === 'APPROVED' ? '' : window.prompt('دلیل یا توضیح بررسی را وارد کنید')
+    if (note === null || (decision !== 'APPROVED' && !note.trim())) return
+    adminRun(() => request(path, 'POST', { decision, note }))
+  }
+  const showDocument = (path: string) => adminRun(async () => {
+    const { fetchWithSilentRefresh } = await import('@/features/auth')
+    const response = await fetchWithSilentRefresh(`/api/v1/${path}`)
+    if (!response.ok) throw new Error('دریافت مدرک ممکن نشد.')
+    const url = URL.createObjectURL(await response.blob())
+    const link = document.createElement('a'); link.href = url; link.target = '_blank'; link.rel = 'noopener'; link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 60000)
+  })
+  return <><Card title="بررسی درخواست نقش">{error && <div className="profile-feedback error" role="alert">{error}</div>}{loading && <p>در حال دریافت درخواست‌ها…</p>}{!loading && !error && !applications.length && <p>درخواستی در انتظار بررسی نیست.</p>}{applications.map((item) => <div className="business-entry" key={item.id}><span>{item.firstName} {item.lastName} · {roleNames[item.role]} · {item.nationalId} · {item.mobile}{item.organizationName && ` · ${item.organizationName}`}</span>{item.hasDocument && <Action disabled={busy} onClick={() => showDocument(`auth/admin/role-applications/${item.id}/document`)}>مشاهده مدرک</Action>}<Action disabled={busy} onClick={() => review(`auth/admin/role-applications/${item.id}/review`, 'APPROVED')}>تأیید</Action><Action disabled={busy} onClick={() => review(`auth/admin/role-applications/${item.id}/review`, 'CHANGES_REQUESTED')}>نیازمند اصلاح</Action><Action disabled={busy} onClick={() => review(`auth/admin/role-applications/${item.id}/review`, 'REJECTED')}>رد</Action></div>)}</Card>
+    <Card title="بررسی مدارس و کلینیک‌ها">{!loading && !error && !organizations.some((item) => item.status === 'PENDING') && <p>درخواست سازمانی در انتظار بررسی نیست.</p>}{organizations.filter((item) => item.status === 'PENDING').map((item) => <div className="business-entry" key={item.id}><span>{item.name} · {item.kind === 'SCHOOL' ? 'مدرسه' : 'کلینیک'}{item.centerType && ` · ${item.centerType}`}{item.licenseNumber && ` · شماره مجوز: ${item.licenseNumber}`}{item.licenseIssuer && ` · مرجع صدور: ${item.licenseIssuer}`}{item.licenseExpiresOn && ` · اعتبار: ${item.licenseExpiresOn}`} · {item.address} · {item.telephone}</span>{item.hasDocument && <Action disabled={busy} onClick={() => showDocument(`auth/admin/organization-applications/${item.id}/document`)}>مشاهده مدرک</Action>}<Action disabled={busy} onClick={() => review(`auth/admin/organization-applications/${item.id}/review`, 'APPROVED')}>تأیید</Action><Action disabled={busy} onClick={() => review(`auth/admin/organization-applications/${item.id}/review`, 'CHANGES_REQUESTED')}>نیازمند اصلاح</Action><Action disabled={busy} onClick={() => review(`auth/admin/organization-applications/${item.id}/review`, 'REJECTED')}>رد</Action></div>)}</Card>
+    <Card title="قیمت آزمون و تخفیف"><form className="business-form" onSubmit={(event) => { event.preventDefault(); if (!price.trim() || !Number.isSafeInteger(Number(price)) || Number(price) < 0) return; adminRun(() => request('assessments/payments/admin/price', 'PUT', { amount: Number(price) }), 'قیمت آزمون ثبت شد.') }}><Field label="قیمت آزمون به ریال" type="number" value={price} onChange={setPrice} /><button className="business-button" disabled={busy || !price.trim() || !Number.isSafeInteger(Number(price)) || Number(price) < 0}>ثبت قیمت</button></form>
+      <form className="business-form" onSubmit={(event) => { event.preventDefault(); if (!discount.code.trim() || !discount.school_id || !discount.percent.trim() || !Number.isInteger(Number(discount.percent)) || Number(discount.percent) < 1 || Number(discount.percent) > 100 || !discount.expires_at || Number.isNaN(Date.parse(discount.expires_at))) return; adminRun(() => request('assessments/payments/admin/discounts', 'POST', { ...discount, percent: Number(discount.percent), expires_at: new Date(discount.expires_at).toISOString() }), 'کد تخفیف ثبت شد.') }}><div className="business-grid"><Field label="کد تخفیف" value={discount.code} onChange={(code) => setDiscount({ ...discount, code })} /><Field label="درصد تخفیف" type="number" value={discount.percent} onChange={(percent) => setDiscount({ ...discount, percent })} /><Field label="زمان انقضا" type="datetime-local" value={discount.expires_at} onChange={(expires_at) => setDiscount({ ...discount, expires_at })} /><label className="business-field"><span>مدرسه</span><select value={discount.school_id} onChange={(event) => setDiscount({ ...discount, school_id: event.target.value })}><option value="">انتخاب مدرسه</option>{organizations.filter((item) => item.kind === 'SCHOOL' && item.status === 'APPROVED').map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label></div><button className="business-button" disabled={busy || !discount.code.trim() || !discount.school_id || !discount.percent.trim() || !Number.isInteger(Number(discount.percent)) || Number(discount.percent) < 1 || Number(discount.percent) > 100 || !discount.expires_at}>ثبت تخفیف</button></form>
+      {discounts.map((item) => <div className="business-entry" key={item.id}><span>{item.code} · {item.percent.toLocaleString('fa-IR')}٪ · {organizations.find((org) => org.id === item.school_id)?.name || item.school_id} · انقضا: {new Date(item.expires_at).toLocaleString('fa-IR')} · {item.active ? 'فعال' : 'غیرفعال'}</span></div>)}
+    </Card></>
+}

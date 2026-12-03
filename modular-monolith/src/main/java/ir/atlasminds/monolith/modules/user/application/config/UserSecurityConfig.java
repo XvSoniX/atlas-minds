@@ -23,7 +23,7 @@ public class UserSecurityConfig {
         return http.securityMatcher("/api/v1/users/**")
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(auth -> auth.anyRequest().authenticated())
+                .authorizeHttpRequests(auth -> auth.anyRequest().hasAnyRole("ADMIN", "SCHOOL_MANAGER", "CLINIC_MANAGER", "COUNSELOR", "PARENT"))
                 .exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(errors).accessDeniedHandler(errors))
                 .oauth2ResourceServer(oauth -> oauth.authenticationEntryPoint(errors).accessDeniedHandler(errors)
                         .jwt(jwt -> jwt.decoder(token -> requireUuidSubject(decoder.decode(token)))

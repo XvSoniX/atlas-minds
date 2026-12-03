@@ -1,0 +1,13 @@
+databaseChangeLog:
+  - changeSet:
+      id: 014-parent-link-mobile
+      author: atlasminds
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE student_parents ADD COLUMN linked_mobile varchar(11);
+              UPDATE student_parents SET linked_mobile = (
+                SELECT mobile FROM role_applications
+                WHERE role_applications.user_id = student_parents.parent_id
+                  AND requested_role = 'PARENT' AND mobile_verified = true
+              );

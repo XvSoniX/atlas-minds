@@ -1,0 +1,25 @@
+databaseChangeLog:
+  - changeSet:
+      id: 010-question-review-sync
+      author: atlasminds
+      changes:
+        - addColumn:
+            tableName: review_resolutions
+            columns:
+              - column:
+                  name: sync_pending
+                  type: boolean
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false
+              - column:
+                  name: sync_next_attempt_at
+                  type: timestamp with time zone
+              - column:
+                  name: sync_last_error
+                  type: varchar(500)
+        - sql:
+            sql: >-
+              UPDATE review_resolutions SET sync_pending = true, sync_next_attempt_at = CURRENT_TIMESTAMP
+              WHERE EXISTS (SELECT 1 FROM item_reviews r WHERE r.target_id = review_resolutions.target_id
+              AND r.target_version = review_resolutions.target_version AND r.kind = 'ITEM')

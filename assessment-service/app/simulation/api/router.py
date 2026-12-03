@@ -3,7 +3,9 @@ from typing import List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.infrastructure.persistence.database import get_db_session
-from app.infrastructure.security.jwt import require_role, require_any_role, AuthenticatedUser
+from app.infrastructure.security.jwt import require_role, require_any_role, AuthenticatedUser, security_scheme
+from fastapi.security import HTTPAuthorizationCredentials
+from app.api.v1.endpoints.assessments import require_current_clinical_role
 from app.simulation.orchestration.orchestrator import SimulationOrchestrator
 from app.simulation.persistence.repository import SimulationRepository
 from app.simulation.api.schemas import (
@@ -190,9 +192,11 @@ class SelectionTraceResponse(BaseModel):
 )
 async def test_selection_trace(
     request: SelectionTraceRequest,
-    user: AuthenticatedUser = Depends(require_any_role(["ADMIN", "CLINICIAN", "PSYCHOMETRICIAN", "SUPER_ADMIN", "CLINIC_ADMIN"])),
+    user: AuthenticatedUser = Depends(require_any_role(["ADMIN", "COUNSELOR", "CLINIC_MANAGER"])),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme),
     db: AsyncSession = Depends(get_db_session),
 ) -> SelectionTraceResponse:
+    await require_current_clinical_role(user, credentials)
     rng = random.Random(request.seed)
     dims = list(DIMENSION_REGISTRY.keys())
     true_theta = request.true_ability or {

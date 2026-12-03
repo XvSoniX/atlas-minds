@@ -54,6 +54,20 @@ class ItemReviewServiceTest {
     }
 
     @Test
+    void itemResolutionIsQueuedForAssessment() {
+        UUID reviewerId = UUID.randomUUID();
+        when(tenantAccessGuard.getCurrentUserId()).thenReturn(reviewerId);
+        var review = new ItemReview(UUID.randomUUID(), reviewerId, ReviewKind.ITEM, "Q-1", "1.0", ReviewStatus.SUBMITTED, "{}", 1);
+        when(reviewRepository.findByTargetIdAndTargetVersion("Q-1", "1.0")).thenReturn(List.of(review));
+        when(resolutionRepository.saveAndFlush(any(ReviewResolution.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        itemReviewService.saveResolution(new SaveResolutionRequest("Q-1", "1.0", ResolutionAction.ACCEPTED, "Approved"));
+        var captured = org.mockito.ArgumentCaptor.forClass(ReviewResolution.class);
+        verify(resolutionRepository).saveAndFlush(captured.capture());
+        assertThat(captured.getValue().isSyncPending()).isTrue();
+        assertThat(captured.getValue().getSyncNextAttemptAt()).isNotNull();
+    }
+
+    @Test
     void saveReviewCreatesNewReviewAndSavesHistorySnapshot() {
         UUID reviewerId = UUID.randomUUID();
         when(tenantAccessGuard.getCurrentUserId()).thenReturn(reviewerId);

@@ -5,19 +5,22 @@ import { NotFoundView } from './not-found-view'
 import { ForbiddenView } from '@/components/shared'
 import { LandingView } from '@/features/landing/landing-view'
 import { AssessmentTestPage } from '@/features/assessment/pages/AssessmentTestPage'
-import { AssessmentReportPage } from '@/features/assessment/pages/AssessmentReportPage'
+import { AssessmentReportPage, AssessmentReportDemoPage } from '@/features/assessment/pages/AssessmentReportPage'
 import { SelectionLabRoute } from '@/features/assessment'
 import { ProfileView } from '@/features/profile/profile-view'
 import { ROUTE_PATHS } from '@/config'
 import { authRoutes } from '@/features/auth'
 import { adminRoutes } from '@/features/admin'
 import { clinicianRoutes } from '@/features/clinician'
+import { ProtectedRoute } from '@/features/auth/guards'
+import WorkspacePage from '@/features/business/WorkspacePage'
 
 export const appRoutes: RouteObject[] = [
   {
     element: <RootLayout />,
     children: [
       ...authRoutes,
+      { path: '/workspace', element: <ProtectedRoute><WorkspacePage /></ProtectedRoute> },
       { path: ROUTE_PATHS.PROFILE, element: <ProfileView /> },
       { path: ROUTE_PATHS.ASSESSMENT, element: <AssessmentTestPage /> },
       { path: ROUTE_PATHS.ASSESSMENT_REPORT, element: <AssessmentReportPage /> },
@@ -40,7 +43,7 @@ export const appRoutes: RouteObject[] = [
       },
       {
         path: '/dev/atlas',
-        element: <AssessmentReportPage />,
+        element: <AssessmentReportDemoPage />,
       },
       {
         path: '*',

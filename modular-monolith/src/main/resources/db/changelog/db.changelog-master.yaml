@@ -20,3 +20,27 @@ databaseChangeLog:
   - include:
       file: changes/007-seed-system-roles.yaml
       relativeToChangelogFile: true
+  - include:
+      file: changes/008-role-onboarding.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: changes/009-organization-applications.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: changes/010-clinic-counselors.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: changes/011-students-and-transfers.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: changes/012-assessment-mock-payment.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: changes/013-student-management.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: changes/014-parent-link-mobile.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: changes/015-support-tickets.yaml
+      relativeToChangelogFile: true

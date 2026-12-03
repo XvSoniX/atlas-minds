@@ -57,4 +57,9 @@ public class ItemReviewController {
     public ResolutionResponse saveResolution(@Valid @RequestBody SaveResolutionRequest request) {
         return reviewService.saveResolution(request);
     }
+
+    @GetMapping("/resolutions/{targetId}/sync")
+    public List<ItemReviewService.SyncStatus> syncStatus(@PathVariable String targetId) {
+        return reviewService.getSyncStatus(targetId);
+    }
 }

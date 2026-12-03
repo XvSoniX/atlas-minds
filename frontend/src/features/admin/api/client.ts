@@ -1,4 +1,5 @@
 import { fetchWithSilentRefresh } from '@/features/auth'
+import { responseMessage } from '@/services/api/response-message'
 
 export interface ApiErrorInit {
   status: number
@@ -62,7 +63,7 @@ export async function adminRequest<T>(path: string, opts: Options = {}): Promise
   })
 
   if (!res.ok) {
-    const problem = (await res.json().catch(() => ({}))) as {
+    const problem = (await res.clone().json().catch(() => ({}))) as {
       title?: string
       detail?: string
       errorCode?: string
@@ -70,7 +71,7 @@ export async function adminRequest<T>(path: string, opts: Options = {}): Promise
     }
     throw new ApiError({
       status: res.status,
-      title: problem.title ?? problem.detail ?? 'خطای ناشناخته در ارتباط با سرور',
+      title: await responseMessage(res),
       errorCode: problem.errorCode,
       errors: problem.errors,
     })

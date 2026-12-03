@@ -1,6 +1,10 @@
 spring:
   application:
     name: modular-monolith
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
   datasource:
     url: jdbc:postgresql://${AUTH_DB_HOST:localhost}:${AUTH_DB_PORT:5432}/${AUTH_DB_NAME:atlasminds_auth}
     username: ${AUTH_DB_USERNAME}

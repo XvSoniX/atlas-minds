@@ -45,11 +45,13 @@ public class RoleServiceImpl implements RoleService {
     private final RoleRepository roleRepository;
     private final UserRepository userRepository;
     private final UserRoleRepository userRoleRepository;
+    private final ir.atlasminds.monolith.modules.auth.application.security.ApprovedRoleFilter approvedRoleFilter;
 
     @Override
     @Transactional
     public RoleResponseDTO create(CreateRoleRequestDTO request) {
         String name = request.name().trim();
+        requireNotBusinessRole(name);
         if (roleRepository.findByName(name).isPresent()) {
             log.warn("Role creation rejected because {} already exists", name);
             throw new DuplicateRoleException();
@@ -84,6 +86,8 @@ public class RoleServiceImpl implements RoleService {
     public RoleResponseDTO update(UUID roleId, UpdateRoleRequestDTO request) {
         RoleEntity role = roleRepository.findByIdForUpdate(roleId).orElseThrow(RoleNotFoundException::new);
         String name = request.name().trim();
+        requireNotBusinessRole(role.getName());
+        requireNotBusinessRole(name);
         if (ADMIN_ROLE.equals(role.getName()) && !ADMIN_ROLE.equals(name)
                 && userRoleRepository.countActiveUsersByRoleId(roleId) > 0) {
             throw new LastAdminException();
@@ -103,7 +107,8 @@ public class RoleServiceImpl implements RoleService {
     @Override
     @Transactional
     public void delete(UUID roleId) {
-        roleRepository.findByIdForUpdate(roleId).orElseThrow(RoleNotFoundException::new);
+        RoleEntity role = roleRepository.findByIdForUpdate(roleId).orElseThrow(RoleNotFoundException::new);
+        requireNotBusinessRole(role.getName());
         if (userRoleRepository.existsByRole_Id(roleId)) {
             log.warn("Role deletion rejected because role {} is still assigned", roleId);
             throw new RoleInUseException();
@@ -115,7 +120,7 @@ public class RoleServiceImpl implements RoleService {
     @Override
     @Transactional(readOnly = true)
     public CurrentUserRolesResponseDTO findCurrentUserRoles(UUID userId) {
-        return new CurrentUserRolesResponseDTO(userRoleRepository.findRoleNamesByUserId(userId));
+        return new CurrentUserRolesResponseDTO(approvedRoleFilter.filter(userId, userRoleRepository.findRoleNamesByUserId(userId)));
     }
 
     @Override
@@ -132,6 +137,10 @@ public class RoleServiceImpl implements RoleService {
     public void assign(UUID userId, AssignRoleRequestDTO request) {
         UserEntity user = userRepository.findById(userId).orElseThrow(UserNotFoundException::new);
         RoleEntity role = roleRepository.findById(request.roleId()).orElseThrow(RoleNotFoundException::new);
+        if (java.util.Arrays.stream(ir.atlasminds.monolith.modules.auth.domain.enums.BusinessRole.values())
+                .anyMatch(businessRole -> businessRole.authority().equals(role.getName()))) {
+            throw new org.springframework.security.access.AccessDeniedException("Business roles require an approved application");
+        }
         UserRoleId id = new UserRoleId(userId, role.getId());
         if (userRoleRepository.existsById(id)) {
             log.warn("Role assignment rejected because user {} already has role {}", userId, role.getName());
@@ -170,6 +179,13 @@ public class RoleServiceImpl implements RoleService {
 
     private RoleResponseDTO toResponse(RoleEntity role) {
         return new RoleResponseDTO(role.getId(), role.getName(), role.getDescription());
+    }
+
+    private void requireNotBusinessRole(String name) {
+        if (java.util.Arrays.stream(ir.atlasminds.monolith.modules.auth.domain.enums.BusinessRole.values())
+                .anyMatch(role -> role.authority().equals(name))) {
+            throw new org.springframework.security.access.AccessDeniedException("Business roles are managed by onboarding");
+        }
     }
 
     private String description(String description) {

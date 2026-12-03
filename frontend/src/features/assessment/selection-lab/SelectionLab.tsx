@@ -49,7 +49,7 @@ export default function SelectionLab() {
       const response = await runSelectionTrace({
         seed: seed.trim() || randomSeed(),
         ageBand: ageBand || undefined,
-        count: Math.min(Math.max(count, 1), 60),
+        count: Math.min(Math.max(count, 1), 20),
       })
       setResult(response)
       if (response.steps.length === 0) {
@@ -121,7 +121,7 @@ export default function SelectionLab() {
             <Input
               type="number"
               min={1}
-              max={60}
+              max={20}
               value={count}
               onChange={(event) => setCount(Number(event.target.value) || 1)}
             />

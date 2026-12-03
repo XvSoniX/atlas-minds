@@ -60,7 +60,7 @@ class ConsultingMigrationIntegrationTest extends IsolatedAuthTest {
         mvc.perform(get(path).header("Authorization", "Bearer " + forged)).andExpect(status().isUnauthorized());
         mvc.perform(get(path).header("Authorization", "Bearer " + valid)).andExpect(status().isOk());
         mvc.perform(get("/api/v1/consulting/orgs/" + UUID.randomUUID() + "/members")
-                .header("Authorization", "Bearer " + valid)).andExpect(status().isForbidden());
+                .header("Authorization", "Bearer " + valid)).andExpect(status().isOk());
         mvc.perform(post("/api/v1/consulting/orgs").header("Authorization", "Bearer " + valid)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"\",\"type\":\"CLINIC\",\"quotaLimit\":50}"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errorCode").value("VALIDATION_FAILED"));
@@ -96,7 +96,7 @@ class ConsultingMigrationIntegrationTest extends IsolatedAuthTest {
 
     private String token(String subject, String issuer, String audience, Instant expiration) {
         JwtClaimsSet claims = JwtClaimsSet.builder().subject(subject).issuer(issuer).audience(List.of(audience))
-                .issuedAt(Instant.now().minusSeconds(1200)).expiresAt(expiration).claim("roles", List.of("ROLE_USER")).build();
+                .issuedAt(Instant.now().minusSeconds(1200)).expiresAt(expiration).claim("roles", List.of("ROLE_ADMIN")).build();
         return encoder.encode(JwtEncoderParameters.from(JwsHeader.with(SignatureAlgorithm.RS256).build(), claims)).getTokenValue();
     }
 }

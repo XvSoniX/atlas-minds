@@ -29,11 +29,12 @@ export const ADMIN_API = {
 export const adminApi = {
   overview: (signal?: AbortSignal) => adminRequest<AdminOverview>(ADMIN_API.overview, { signal }),
 
-  listQuestions: (filters: QuestionFilters, signal?: AbortSignal) =>
-    adminRequest<PageResult<AdminQuestion>>(ADMIN_API.questions, {
-      query: { ...filters },
-      signal,
-    }),
+  listQuestions: async (filters: QuestionFilters, signal?: AbortSignal): Promise<PageResult<AdminQuestion>> => {
+    const items = await adminRequest<{ id: number; code: string; content: string; options: { key?: string; text?: string }[]; min_age: number; max_age: number; is_active: boolean; diagram?: string | null; dimensions?: Record<string, number> }[]>(ADMIN_API.questions, { signal })
+    const mapped: AdminQuestion[] = items.map((item) => ({ id: String(item.id), code: item.code, text: item.content, options: item.options.map((option) => option.text || ''), ageBand: item.min_age < 11 ? 'A' : item.min_age < 14 ? 'B' : 'C', dimension: Object.keys(item.dimensions || {})[0] || '', active: item.is_active, diagram: item.diagram }))
+    const filtered = mapped.filter((item) => (!filters.ageBand || item.ageBand === filters.ageBand) && (!filters.dimension || item.dimension === filters.dimension) && (!filters.search || `${item.code} ${item.text}`.toLocaleLowerCase().includes(filters.search.toLocaleLowerCase())))
+    return { content: filtered.slice(filters.page * filters.size, (filters.page + 1) * filters.size), page: filters.page, size: filters.size, totalElements: filtered.length, totalPages: Math.ceil(filtered.length / filters.size) }
+  },
 
   createQuestion: (body: AdminQuestionInput) =>
     adminRequest<AdminQuestion>(ADMIN_API.questions, { method: 'POST', body }),

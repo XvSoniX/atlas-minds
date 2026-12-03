@@ -10,7 +10,7 @@ import SelectionLab from './SelectionLab'
 export function SelectionLabRoute() {
   return (
     <RoleGuard
-      roles={['ADMIN', 'CLINICIAN', 'CLINIC_ADMIN', 'PSYCHOMETRICIAN', 'ANALYST']}
+      roles={['ADMIN', 'COUNSELOR', 'CLINIC_MANAGER']}
       fallback={<ForbiddenView />}
     >
       <GlassBackdrop shapes>

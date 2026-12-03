@@ -13,7 +13,7 @@ export function LoginPage() {
   const { login } = useAuth()
   const navigate = useNavigate()
   const location = useLocation() as { state?: { from?: { pathname: string; search?: string }; notice?: string } }
-  const [identifierType, setType] = useState<IdentifierType>('EMAIL')
+  const [identifierType, setType] = useState<IdentifierType>('USERNAME')
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
   const [errors, setErrors] = useState<{ identifier?: string; password?: string }>({})

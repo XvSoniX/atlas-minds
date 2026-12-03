@@ -2,9 +2,17 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from typing import Dict, Any, List, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
+from uuid import UUID
+import httpx
 
+from app.config import settings
 from app.infrastructure.persistence.database import get_db_session
-from app.infrastructure.security.jwt import get_current_user, require_any_role, AuthenticatedUser
+from app.infrastructure.persistence.models.session import AssessmentSessionModel
+from app.infrastructure.persistence.models.payment import AssessmentPaymentModel
+from app.infrastructure.persistence.repositories.session_repo import AssessmentSessionRepository
+from app.infrastructure.security.jwt import require_role, require_any_role, AuthenticatedUser, security_scheme
+from fastapi.security import HTTPAuthorizationCredentials
 from app.application.workflow import AssessmentWorkflowOrchestrator
 from app.application.dto import (
     StartAssessmentCommand,
@@ -51,14 +59,70 @@ router = APIRouter(prefix="/assessments", tags=["Adaptive Assessments"])
 
 class StartAssessmentApiRequest(BaseModel):
     """Payload to initiate a new adaptive assessment session."""
-    age: int = Field(..., ge=1, le=120, description="Student age in completed years", json_schema_extra={"example": 15})
     profile_code: str = Field(
         default="TECHNICAL_TALENT_V1",
         description="Target profile code",
         json_schema_extra={"example": "TECHNICAL_TALENT_V1"}
     )
     language: Optional[str] = Field(default="fa", description="Language code")
-    student_id: Optional[str] = Field(default=None, description="Optional student identifier override")
+    student_id: UUID = Field(..., description="Linked child's identifier")
+    payment_id: UUID = Field(..., description="Successful payment for this attempt")
+
+
+async def auth_get(path: str, credentials: Optional[HTTPAuthorizationCredentials]):
+    if not credentials:
+        raise HTTPException(status_code=401, detail="Missing Authorization header")
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            response = await client.get(
+                f"{settings.MONOLITH_BASE_URL.rstrip('/')}{path}",
+                headers={"Authorization": f"Bearer {credentials.credentials}"},
+            )
+    except httpx.HTTPError:
+        raise HTTPException(status_code=503, detail="Identity service unavailable")
+    if response.status_code in (401, 403, 404):
+        raise HTTPException(status_code=response.status_code, detail="Access denied or resource not found")
+    if response.status_code != 200:
+        raise HTTPException(status_code=503, detail="Identity service request failed")
+    try:
+        return response.json()
+    except ValueError:
+        raise HTTPException(status_code=503, detail="Invalid identity service response")
+
+
+async def child_context(student_id: str, credentials: Optional[HTTPAuthorizationCredentials]):
+    try:
+        child_id = str(UUID(student_id))
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Child not found")
+    data = await auth_get(f"/api/v1/auth/children/{child_id}/assessment-entry", credentials)
+    if not isinstance(data, dict) or data.get("studentId") != child_id or not isinstance(data.get("age"), int) or not data.get("schoolId") or not data.get("schoolName"):
+        raise HTTPException(status_code=503, detail="Invalid identity service response")
+    return data
+
+
+async def authorized_session_student(assessment_id: str, db: AsyncSession, credentials: Optional[HTTPAuthorizationCredentials]):
+    session = await AssessmentSessionRepository(db).get_by_id(assessment_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Assessment not found")
+    await child_context(session.student_id, credentials)
+    return session.student_id
+
+
+async def require_current_clinical_role(user: AuthenticatedUser, credentials: Optional[HTTPAuthorizationCredentials]):
+    if user.has_role("ADMIN"):
+        return
+    applications = await auth_get("/api/v1/auth/role-applications", credentials)
+    if not isinstance(applications, list):
+        raise HTTPException(status_code=503, detail="Invalid identity service response")
+    if not any(isinstance(item, dict) and item.get("status") == "APPROVED"
+               and item.get("role") in ("COUNSELOR", "CLINIC_MANAGER") and user.has_role(item["role"])
+               for item in applications):
+        raise HTTPException(status_code=403, detail="An approved clinical role is required")
+    if user.has_role("COUNSELOR") and not user.has_role("CLINIC_MANAGER"):
+        membership = await auth_get("/api/v1/auth/clinic-memberships/active", credentials)
+        if not isinstance(membership, dict) or membership.get("active") is not True:
+            raise HTTPException(status_code=403, detail="An active clinic membership is required")
 
 
 class SubmitAnswerApiRequest(BaseModel):
@@ -134,20 +198,39 @@ def translate_service_exception(e: Exception) -> HTTPException:
 )
 async def start_assessment(
     request: StartAssessmentApiRequest,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(require_role("PARENT")),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme),
     db: AsyncSession = Depends(get_db_session),
 ) -> StartAssessmentResultDTO:
     orchestrator = AssessmentWorkflowOrchestrator(db)
-    student_id = user.user_id
+    student_id = str(request.student_id)
+    child = await child_context(student_id, credentials)
+    if child.get("status") == "INACTIVE":
+        raise HTTPException(status_code=409, detail="Student is inactive")
+    payment = await db.scalar(select(AssessmentPaymentModel).where(
+        AssessmentPaymentModel.id == str(request.payment_id)).with_for_update())
+    if not payment or payment.student_id != student_id:
+        raise HTTPException(status_code=404, detail="Payment not found")
+    if payment.status != "PAID" or payment.session_id:
+        raise HTTPException(status_code=409, detail="Payment is not available for a new assessment")
+    if request.profile_code != settings.PROFILE_CODE:
+        raise HTTPException(status_code=422, detail="Assessment profile is not available")
 
     command = StartAssessmentCommand(
         student_id=student_id,
-        student_age=request.age,
+        student_age=child["age"],
         profile_code=request.profile_code,
+        school_id=child["schoolId"],
+        school_name=child["schoolName"],
     )
     try:
-        return await orchestrator.start_assessment(command)
+        result = await orchestrator.start_assessment(command)
+        payment.session_id = result.session_id
+        payment.status = "STARTED"
+        await db.commit()
+        return result
     except Exception as e:
+        await db.rollback()
         raise translate_service_exception(e)
 
 
@@ -159,22 +242,88 @@ async def start_assessment(
     description="Retrieves the chronological history of immutable ability snapshots for the authenticated student."
 )
 async def get_ability_history(
+    student_id: UUID = Query(...),
     session_id: Optional[str] = Query(default=None, description="Optional session filter"),
     limit: int = Query(default=50, ge=1, le=100, description="Page limit"),
     offset: int = Query(default=0, ge=0, description="Page offset"),
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(require_role("PARENT")),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme),
     db: AsyncSession = Depends(get_db_session),
 ) -> AbilityHistoryResponseDTO:
     orchestrator = AssessmentWorkflowOrchestrator(db)
+    await child_context(str(student_id), credentials)
     try:
         return await orchestrator.get_ability_history(
-            student_id=user.user_id,
+            student_id=str(student_id),
             session_id=session_id,
             limit=limit,
             offset=offset
         )
     except Exception as e:
         raise translate_service_exception(e)
+
+
+@router.get("/school-status")
+async def school_status(
+    school_id: UUID,
+    user: AuthenticatedUser = Depends(require_role("SCHOOL_MANAGER")),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme),
+    db: AsyncSession = Depends(get_db_session),
+):
+    students = await auth_get(f"/api/v1/auth/schools/{school_id}/students", credentials)
+    if not isinstance(students, list) or any(not isinstance(item, dict) or not item.get("id") for item in students):
+        raise HTTPException(status_code=503, detail="Invalid identity service response")
+    ids = [item["id"] for item in students]
+    result = await db.execute(select(AssessmentSessionModel).where(AssessmentSessionModel.student_id.in_(ids)).order_by(AssessmentSessionModel.started_at.desc()))
+    latest = {}
+    for session in result.scalars():
+        latest.setdefault(session.student_id, session.status)
+    return [{"student_id": student_id, "status": latest.get(student_id, "NOT_STARTED") if latest.get(student_id) in ("IN_PROGRESS", "COMPLETED") else "NOT_STARTED"} for student_id in ids]
+
+
+@router.get("/children/{student_id}")
+async def child_assessments(
+    student_id: UUID,
+    user: AuthenticatedUser = Depends(require_role("PARENT")),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme),
+    db: AsyncSession = Depends(get_db_session),
+):
+    await child_context(str(student_id), credentials)
+    sessions = await AssessmentSessionRepository(db).get_by_student_id(str(student_id))
+    return [{"session_id": session.id, "status": session.status, "started_at": session.started_at,
+             "school_id": (session.context_metadata or {}).get("school_id"),
+             "school_name": (session.context_metadata or {}).get("school_name")} for session in sessions]
+
+
+@router.get("/clinical/reports")
+async def clinical_reports(
+    user: AuthenticatedUser = Depends(require_any_role(["ADMIN", "COUNSELOR", "CLINIC_MANAGER"])),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme),
+    db: AsyncSession = Depends(get_db_session),
+):
+    await require_current_clinical_role(user, credentials)
+    result = await db.execute(select(AssessmentSessionModel).where(
+        AssessmentSessionModel.status == "COMPLETED"
+    ).order_by(AssessmentSessionModel.completed_at.desc()))
+    return [{"session_id": session.id, "student_id": session.student_id,
+             "completed_at": session.completed_at,
+             "school_id": (session.context_metadata or {}).get("school_id"),
+             "school_name": (session.context_metadata or {}).get("school_name")} for session in result.scalars()]
+
+
+@router.get("/clinical/reports/grouped")
+async def grouped_clinical_reports(
+    user: AuthenticatedUser = Depends(require_any_role(["ADMIN", "COUNSELOR", "CLINIC_MANAGER"])),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme),
+    db: AsyncSession = Depends(get_db_session),
+):
+    reports = await clinical_reports(user, credentials, db)
+    groups = {}
+    for report in reports:
+        key = (report["school_id"], report["school_name"])
+        group = groups.setdefault(key, {"school_id": key[0], "school_name": key[1], "reports": []})
+        group["reports"].append(report)
+    return list(groups.values())
 
 
 @router.get(
@@ -186,14 +335,16 @@ async def get_ability_history(
 )
 async def get_assessment_status(
     assessment_id: str,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(require_role("PARENT")),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme),
     db: AsyncSession = Depends(get_db_session),
 ) -> SessionSummaryDTO:
     orchestrator = AssessmentWorkflowOrchestrator(db)
+    student_id = await authorized_session_student(assessment_id, db, credentials)
     try:
         return await orchestrator.get_session_summary(
             session_id=assessment_id,
-            student_id=user.user_id
+            student_id=student_id
         )
     except Exception as e:
         raise translate_service_exception(e)
@@ -208,13 +359,15 @@ async def get_assessment_status(
 )
 async def get_next_question(
     assessment_id: str,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(require_role("PARENT")),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme),
     db: AsyncSession = Depends(get_db_session),
 ) -> NextQuestionResultDTO:
     orchestrator = AssessmentWorkflowOrchestrator(db)
+    student_id = await authorized_session_student(assessment_id, db, credentials)
     query = NextQuestionQuery(
         session_id=assessment_id,
-        student_id=user.user_id,
+        student_id=student_id,
     )
     try:
         return await orchestrator.get_next_question(query)
@@ -232,10 +385,12 @@ async def get_next_question(
 async def submit_answer(
     assessment_id: str,
     request: SubmitAnswerApiRequest,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(require_role("PARENT")),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme),
     db: AsyncSession = Depends(get_db_session),
 ) -> SubmitAnswerResultDTO:
     orchestrator = AssessmentWorkflowOrchestrator(db)
+    student_id = await authorized_session_student(assessment_id, db, credentials)
 
     q_ver_id = request.question_version_id or request.question_version
     if not q_ver_id:
@@ -246,7 +401,7 @@ async def submit_answer(
 
     command = SubmitAnswerCommand(
         session_id=assessment_id,
-        student_id=user.user_id,
+        student_id=student_id,
         question_version_id=q_ver_id,
         answer=request.answer,
         response_time_ms=request.response_time_ms,
@@ -269,14 +424,16 @@ async def submit_answer(
 )
 async def get_assessment_report(
     assessment_id: str,
-    user: AuthenticatedUser = Depends(get_current_user),
+    user: AuthenticatedUser = Depends(require_role("PARENT")),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme),
     db: AsyncSession = Depends(get_db_session),
 ) -> AssessmentReportDTO:
     orchestrator = AssessmentWorkflowOrchestrator(db)
+    student_id = await authorized_session_student(assessment_id, db, credentials)
     try:
         return await orchestrator.get_assessment_report(
             session_id=assessment_id,
-            student_id=user.user_id
+            student_id=student_id
         )
     except Exception as e:
         from app.infrastructure.logging.logger import logger
@@ -285,10 +442,9 @@ async def get_assessment_report(
 
 
 CLINICAL_REPORT_ROLES = [
-    "CLINICIAN",
-    "SCHOOL_COUNSELOR",
-    "PSYCHOMETRICIAN",
-    "CLINIC_ADMIN",
+    "ADMIN",
+    "COUNSELOR",
+    "CLINIC_MANAGER",
 ]
 
 
@@ -301,9 +457,11 @@ CLINICAL_REPORT_ROLES = [
 )
 async def get_clinical_assessment_report(
     assessment_id: str,
-    _: AuthenticatedUser = Depends(require_any_role(CLINICAL_REPORT_ROLES)),
+    user: AuthenticatedUser = Depends(require_any_role(CLINICAL_REPORT_ROLES)),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme),
     db: AsyncSession = Depends(get_db_session),
 ) -> AssessmentReportDTO:
+    await require_current_clinical_role(user, credentials)
     orchestrator = AssessmentWorkflowOrchestrator(db)
     try:
         return await orchestrator.get_clinical_assessment_report(assessment_id)

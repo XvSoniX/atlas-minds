@@ -16,7 +16,8 @@ export function FullPageSpinner() {
 
 /** Where to send a user right after sign-in, by their most specific role. */
 export function homeForRoles(roles: string[]): string {
-  return roles.includes('USER') ? '/profile' : '/assessment'
+  void roles
+  return '/workspace'
 }
 
 /** Requires a signed-in user; otherwise redirects to /login and remembers where they were going. */
@@ -41,9 +42,6 @@ export function RoleGuard({ roles, children, fallback }: RoleGuardProps) {
   const { status, hasRole } = useAuth()
   if (status === 'loading') return <FullPageSpinner />
   if (status === 'anonymous') {
-    // Dev-only: keep the panels browsable while the auth service is not running.
-    // Production still bounces anonymous visitors to the sign-in page.
-    if (import.meta.env.DEV) return <>{children ?? <Outlet />}</>
     return <Navigate to="/login" replace />
   }
   if (!hasRole(...roles)) return <>{fallback ?? <Navigate to="/forbidden" replace />}</>

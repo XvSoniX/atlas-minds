@@ -1,0 +1,40 @@
+databaseChangeLog:
+  - changeSet:
+      id: 008-role-onboarding
+      author: atlasminds
+      changes:
+        - sql:
+            sql: |
+              INSERT INTO roles (id, name, description, created_at)
+              SELECT CAST('ed20c600-0f86-49a9-80e4-000000000001' AS uuid), 'ROLE_SCHOOL_MANAGER', 'School manager', CURRENT_TIMESTAMP
+              WHERE NOT EXISTS (SELECT 1 FROM roles WHERE name = 'ROLE_SCHOOL_MANAGER');
+              INSERT INTO roles (id, name, description, created_at)
+              SELECT CAST('ed20c600-0f86-49a9-80e4-000000000002' AS uuid), 'ROLE_CLINIC_MANAGER', 'Clinic manager', CURRENT_TIMESTAMP
+              WHERE NOT EXISTS (SELECT 1 FROM roles WHERE name = 'ROLE_CLINIC_MANAGER');
+              INSERT INTO roles (id, name, description, created_at)
+              SELECT CAST('ed20c600-0f86-49a9-80e4-000000000003' AS uuid), 'ROLE_COUNSELOR', 'Counselor', CURRENT_TIMESTAMP
+              WHERE NOT EXISTS (SELECT 1 FROM roles WHERE name = 'ROLE_COUNSELOR');
+              INSERT INTO roles (id, name, description, created_at)
+              SELECT CAST('ed20c600-0f86-49a9-80e4-000000000004' AS uuid), 'ROLE_PARENT', 'Parent', CURRENT_TIMESTAMP
+              WHERE NOT EXISTS (SELECT 1 FROM roles WHERE name = 'ROLE_PARENT');
+              CREATE TABLE role_applications (
+                id uuid PRIMARY KEY, user_id uuid NOT NULL REFERENCES users(id),
+                requested_role varchar(32) NOT NULL, status varchar(32) NOT NULL,
+                first_name varchar(100), last_name varchar(100), national_id varchar(10), mobile varchar(11),
+                mobile_verified boolean NOT NULL, organization_name varchar(255),
+                document_name varchar(255), document_content_type varchar(100), document_data bytea,
+                review_note varchar(1000), reviewer_id uuid REFERENCES users(id),
+                created_at timestamp(6) with time zone NOT NULL, updated_at timestamp(6) with time zone NOT NULL,
+                CONSTRAINT uk_role_application_user_role UNIQUE(user_id, requested_role)
+              );
+              CREATE TABLE mobile_otp_challenges (
+                application_id uuid PRIMARY KEY REFERENCES role_applications(id) ON DELETE CASCADE,
+                mobile varchar(11) NOT NULL, code_hash varchar(255) NOT NULL,
+                expires_at timestamp(6) with time zone NOT NULL, issued_at timestamp(6) with time zone NOT NULL,
+                attempts integer NOT NULL
+              );
+              CREATE TABLE counselor_invitations (
+                id uuid PRIMARY KEY, first_name varchar(100) NOT NULL, last_name varchar(100) NOT NULL,
+                mobile varchar(11) NOT NULL UNIQUE, created_by uuid NOT NULL REFERENCES users(id),
+                created_at timestamp(6) with time zone NOT NULL, claimed_by uuid REFERENCES users(id)
+              );

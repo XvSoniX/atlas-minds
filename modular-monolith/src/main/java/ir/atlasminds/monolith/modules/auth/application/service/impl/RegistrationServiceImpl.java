@@ -45,6 +45,9 @@ public class RegistrationServiceImpl implements RegistrationService {
     @Transactional
     public RegistrationResponseDTO register(RegistrationRequestDTO request) {
         IdentifierTypeEnum identifierType = request.identifierType();
+        if (identifierType != IdentifierTypeEnum.USERNAME) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "New accounts require a username");
+        }
         String identifier = IdentifierNormalizer.normalize(request.identifier(), identifierType);
 
         if (credentialRepository.findByIdentifierTypeAndIdentifier(identifierType, identifier).isPresent()) {

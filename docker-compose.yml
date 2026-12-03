@@ -74,6 +74,11 @@ services:
     environment:
       JAVA_TOOL_OPTIONS: "-XX:InitialRAMPercentage=10 -XX:MaxRAMPercentage=55 -XX:+UseG1GC"
       SERVER_FORWARD_HEADERS_STRATEGY: framework
+      SPRING_PROFILES_ACTIVE: dev
+      ATLASMINDS_AUTH_OTP_DEVELOPMENT_ENABLED: "true"
+      ATLASMINDS_AUTH_OTP_DEVELOPMENT_CODE: "${DEV_OTP_CODE:-12345}"
+      ASSESSMENT_SYNC_URL: http://assessment:8000
+      ASSESSMENT_SYNC_TOKEN: "${ASSESSMENT_SYNC_TOKEN:-local-development-review-sync}"
       AUTH_DB_HOST: postgres
       AUTH_DB_USERNAME: phase9_auth
       AUTH_DB_PASSWORD: dev-only-auth
@@ -109,6 +114,9 @@ services:
       DATABASE_URL: postgresql+asyncpg://phase9_assessment:dev-only-assessment@postgres:5432/zango_assessment
       JWT_PUBLIC_KEY_PATH: /run/secrets/public.pem
       EUREKA_ENABLED: "false"
+      APP_ENV: dev
+      INTERNAL_SERVICE_TOKEN: "${ASSESSMENT_SYNC_TOKEN:-local-development-review-sync}"
+      MOCK_PAYMENT_GATEWAY_ENABLED: "true"
       DB_POOL_SIZE: "4"
       DB_MAX_OVERFLOW: "2"
     volumes: ["monolith-dev-keys:/run/secrets:ro"]
