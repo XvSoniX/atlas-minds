@@ -22,6 +22,7 @@ public final class IsolatedSchemaBootstrap {
     }
 
     public static void main(String[] args) throws Exception {
+        String expectedCluster = System.getenv().getOrDefault("ATLASMINDS_DB_CLUSTER_NAME", "zango_phase9_isolated");
         Boolean fresh = null;
         for (Module module : MODULES) {
             try (var connection = connect(module);
@@ -29,7 +30,7 @@ public final class IsolatedSchemaBootstrap {
                  var result = statement.executeQuery("select current_setting('cluster_name'), current_database(), "
                          + "(select count(*) from information_schema.tables where table_schema = 'public'), "
                          + "to_regclass('public.databasechangelog') is not null")) {
-                if (!result.next() || !"zango_phase9_isolated".equals(result.getString(1))
+                if (!result.next() || !expectedCluster.equals(result.getString(1))
                         || !module.database().equals(result.getString(2))) {
                     throw new IllegalStateException("Refusing a non-isolated database: " + module.database());
                 }
