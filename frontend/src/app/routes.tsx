@@ -21,7 +21,7 @@ export const appRoutes: RouteObject[] = [
     children: [
       ...authRoutes,
       { path: '/workspace', element: <ProtectedRoute><WorkspacePage /></ProtectedRoute> },
-      { path: ROUTE_PATHS.PROFILE, element: <ProfileView /> },
+      { path: ROUTE_PATHS.PROFILE, element: <ProtectedRoute><ProfileView /></ProtectedRoute> },
       { path: ROUTE_PATHS.ASSESSMENT, element: <AssessmentTestPage /> },
       { path: ROUTE_PATHS.ASSESSMENT_REPORT, element: <AssessmentReportPage /> },
       { path: ROUTE_PATHS.SELECTION_LAB, element: <SelectionLabRoute /> },

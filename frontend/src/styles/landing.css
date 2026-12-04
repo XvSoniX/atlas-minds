@@ -284,17 +284,20 @@
   align-items: center;
   gap: 0.9rem;
 }
-.landing-dots i {
+.landing-dots button {
   width: 0.8rem;
   height: 0.8rem;
   border-radius: 50%;
   background: oklch(0.82 0.08 285);
+  border: 0;
+  cursor: pointer;
 }
-.landing-dots i:first-child {
+.landing-dots button.active {
   width: 2.1rem;
   border-radius: 99px;
   background: var(--violet);
 }
+.landing-dots button:focus-visible { outline: 3px solid var(--ring); outline-offset: 3px; }
 
 /* ---------- decorations ---------- */
 .landing-decor {

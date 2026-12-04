@@ -340,3 +340,35 @@ class AssessmentReportService:
                 return AssessmentReportDTO.model_validate(existing.report_payload)
 
         return report_dto
+
+    async def approve_report(
+        self,
+        session_id: str,
+        reviewer_id: str,
+        clinician_notes: Optional[str] = None,
+    ) -> AssessmentReportDTO:
+        """
+        Records clinician approval on a completed session's report so it can be
+        released to parents.
+        """
+        session = await self.session_repo.get_session_with_responses(session_id)
+        if not session:
+            raise SessionNotFoundError(session_id)
+        if session.status != SessionStatus.COMPLETED.value:
+            raise SessionNotCompletedError(session_id, session.status)
+
+        await self.get_or_generate_report(session_id, session.student_id)
+        existing_report = await self.report_repo.get_by_session_id(session_id)
+        if not existing_report:
+            raise SessionNotFoundError(session_id)
+
+        payload = dict(existing_report.report_payload)
+        payload["clinician_review_status"] = "APPROVED"
+        payload["reviewed_by"] = reviewer_id
+        payload["reviewed_at"] = datetime.now(timezone.utc).isoformat()
+        if clinician_notes is not None:
+            cleaned_notes = clinician_notes.strip()
+            payload["clinician_notes"] = cleaned_notes or None
+
+        await self.report_repo.update_report_payload(existing_report, payload)
+        return AssessmentReportDTO.model_validate(payload)

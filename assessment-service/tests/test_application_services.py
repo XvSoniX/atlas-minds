@@ -91,7 +91,7 @@ async def seeded_questions(db_session: AsyncSession, seeded_profile: AssessmentP
     questions = []
     for i in range(1, 6):
         dim = seeded_profile.dimensions[(i - 1) % len(seeded_profile.dimensions)]
-        q = QuestionModel(code=f"Q-TEST-{i:03d}", question_type="MULTIPLE_CHOICE", is_active=True)
+        q = QuestionModel(code=f"Q-TEST-{i:03d}", question_type="MULTIPLE_CHOICE", is_active=True, review_status="ACCEPTED")
         db_session.add(q)
         await db_session.flush()
 

@@ -37,3 +37,6 @@ databaseChangeLog:
   - include:
       file: changes/010-question-review-sync.yaml
       relativeToChangelogFile: true
+  - include:
+      file: changes/011-scope-item-reviews-to-organization.yaml
+      relativeToChangelogFile: true

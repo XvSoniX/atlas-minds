@@ -82,7 +82,7 @@ async def seeded_data(db_session: AsyncSession):
     questions = []
     for i in range(1, 4):
         dim = profile.dimensions[(i - 1) % len(profile.dimensions)]
-        q = QuestionModel(code=f"Q-TEST-{i:03d}", question_type="MULTIPLE_CHOICE", is_active=True)
+        q = QuestionModel(code=f"Q-TEST-{i:03d}", question_type="MULTIPLE_CHOICE", is_active=True, review_status="ACCEPTED")
         db_session.add(q)
         await db_session.flush()
 
@@ -125,6 +125,18 @@ async def seeded_data(db_session: AsyncSession):
 # ---------------------------------------------------------------------------
 # TASK-028: WORKFLOW ORCHESTRATION TESTS
 # ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_only_review_approved_questions_are_candidates(db_session: AsyncSession, seeded_data):
+    profile, questions = seeded_data
+    repo = QuestionRepository(db_session)
+    assert len(await repo.get_active_questions_for_profile(profile.id)) == 3
+    questions[0][0].review_status = "NEEDS_REVISION"
+    questions[1][0].review_status = "REJECTED"
+    await db_session.flush()
+    candidates = await repo.get_active_questions_for_profile(profile.id)
+    assert [question.code for question in candidates] == [questions[2][0].code]
+
 
 @pytest.mark.asyncio
 async def test_workflow_orchestrator_full_cycle_and_completion(
@@ -409,12 +421,15 @@ async def test_school_discount_payment_failure_success_and_single_use(test_clien
     monkeypatch.setattr(settings, "APP_ENV", "test")
     user["roles"] = ["ROLE_ADMIN"]
     assert (await client.put("/api/v1/assessments/payments/admin/price", json={"amount": 1000})).status_code == 200
+    assert (await client.get("/api/v1/assessments/payments/admin/price")).json()["amount"] == 1000
     discount = await client.post("/api/v1/assessments/payments/admin/discounts", json={
         "code": "SCHOOL50", "school_id": school, "percent": 50,
         "expires_at": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat(),
     })
     assert discount.status_code == 201
     user["roles"] = ["ROLE_PARENT"]
+    assert (await client.get("/api/v1/assessments/payments/admin/price")).status_code == 403
+    assert (await client.get("/api/v1/assessments/payments/price")).json()["amount"] == 1000
     payload = {"student_id": child_id, "discount_code": "school50"}
     failed = await client.post("/api/v1/assessments/payments", json=payload)
     assert failed.status_code == 201 and failed.json()["amount"] == 500
@@ -688,8 +703,11 @@ async def test_e2e_complete_flow_via_api(test_client, seeded_data, db_session, m
     from app.infrastructure.persistence.repositories.report_repo import AssessmentReportRepository
     assert await AssessmentReportRepository(db_session).get_by_session_id(session_id) is not None
     user["id"] = "second-linked-parent"
-    report = await client.get(f"/api/v1/assessments/{session_id}/report")
-    assert report.status_code == 200 and report.json()["school_name"] == "School"
+    pending_report = await client.get(f"/api/v1/assessments/{session_id}/report")
+    assert pending_report.status_code == 403
+    assert pending_report.json()["errorCode"] == "REPORT_PENDING_CLINICAL_REVIEW"
+    assert (await client.post(f"/api/v1/assessments/{session_id}/clinical-report/approve")).status_code == 403
+
     user["roles"] = ["ROLE_COUNSELOR"]
     async def approved_clinician(path, credentials):
         if path.endswith("/active"):
@@ -698,11 +716,31 @@ async def test_e2e_complete_flow_via_api(test_client, seeded_data, db_session, m
     monkeypatch.setattr("app.api.v1.endpoints.assessments.auth_get", approved_clinician)
     grouped = await client.get("/api/v1/assessments/clinical/reports/grouped")
     assert grouped.status_code == 200 and grouped.json()[0]["school_name"] == "School"
+    clinical_report = await client.get(f"/api/v1/assessments/{session_id}/clinical-report")
+    assert clinical_report.status_code == 200
+    assert clinical_report.json()["clinician_review_status"] == "PENDING_REVIEW"
+    assert clinical_report.json()["technical_audit"] is not None
+
+    approved_resp = await client.post(
+        f"/api/v1/assessments/{session_id}/clinical-report/approve",
+        json={"clinician_notes": "تأیید نهایی برای ارائه به خانواده."},
+    )
+    assert approved_resp.status_code == 200
+    assert approved_resp.json()["clinician_review_status"] == "APPROVED"
+    assert approved_resp.json()["clinician_notes"] == "تأیید نهایی برای ارائه به خانواده."
+
     async def revoked_clinician(path, credentials):
         return [{"role": "COUNSELOR", "status": "REJECTED"}]
     monkeypatch.setattr("app.api.v1.endpoints.assessments.auth_get", revoked_clinician)
     assert (await client.get("/api/v1/assessments/clinical/reports/grouped")).status_code == 403
+    assert (await client.post(f"/api/v1/assessments/{session_id}/clinical-report/approve")).status_code == 403
+
     user["roles"] = ["ROLE_PARENT"]
+    report = await client.get(f"/api/v1/assessments/{session_id}/report")
+    assert report.status_code == 200
+    assert report.json()["school_name"] == "School"
+    assert report.json()["clinician_review_status"] == "APPROVED"
+    assert report.json()["technical_audit"] is None
 
     # Step 5: Verify subsequent action rejected
     post_complete_resp = await client.get(f"/api/v1/assessments/{session_id}/next-question")

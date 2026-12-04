@@ -106,6 +106,15 @@ async def get_price(user: AuthenticatedUser = Depends(require_role("PARENT")), d
     return {"amount": price.amount, "currency": "IRR"}
 
 
+@router.get("/admin/price")
+async def get_admin_price(user: AuthenticatedUser = Depends(require_role("ADMIN")), db: AsyncSession = Depends(get_db_session)):
+    del user
+    price = await db.get(AssessmentPriceModel, 1)
+    if not price:
+        raise HTTPException(status_code=503, detail="Assessment price has not been configured")
+    return {"amount": price.amount, "currency": "IRR"}
+
+
 @router.post("/admin/discounts", status_code=201)
 async def create_discount(request: DiscountInput, user: AuthenticatedUser = Depends(require_role("ADMIN")),
                           credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme), db: AsyncSession = Depends(get_db_session)):

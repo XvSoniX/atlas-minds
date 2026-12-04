@@ -10,4 +10,5 @@ public interface StudentParentRepository extends JpaRepository<StudentParentEnti
     boolean existsByStudentIdAndParentId(UUID studentId, UUID parentId);
     List<StudentParentEntity> findByParentId(UUID parentId);
     List<StudentParentEntity> findByStudentId(UUID studentId);
+    boolean existsByStudentId(UUID studentId);
 }

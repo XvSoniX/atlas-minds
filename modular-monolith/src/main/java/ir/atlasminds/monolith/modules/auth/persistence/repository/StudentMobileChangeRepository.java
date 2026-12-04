@@ -11,6 +11,7 @@ import org.springframework.data.repository.query.Param;
 public interface StudentMobileChangeRepository extends JpaRepository<StudentMobileChangeEntity, UUID> {
     List<StudentMobileChangeEntity> findByParentIdOrderByCreatedAtDesc(UUID parentId);
     boolean existsByStudentIdAndOldMobileAndStatus(UUID studentId, String oldMobile, String status);
+    boolean existsByStudentId(UUID studentId);
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select change from StudentMobileChangeEntity change where change.id = :id")
     Optional<StudentMobileChangeEntity> findLocked(@Param("id") UUID id);

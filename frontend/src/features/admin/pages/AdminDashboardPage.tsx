@@ -42,6 +42,7 @@ export default function AdminDashboardPage() {
       </div>}
       <div className="admin-bottom-grid">
         <Link to={ROUTE_PATHS.ADMIN_QUESTIONS} className="admin-panel selection-lab-card"><div className="lab-copy"><h2>بانک سؤالات</h2><p>مدیریت و ویرایش سؤال‌های آزمون</p></div></Link>
+        <Link to={ROUTE_PATHS.ADMIN_STUDENTS} className="admin-panel selection-lab-card"><div className="lab-copy"><h2>مدیریت دانش‌آموزان</h2><p>بررسی همهٔ دانش‌آموزان و درخواست‌های حذف</p></div></Link>
         <Link to={ROUTE_PATHS.ADMIN_SELECTION_LAB} className="admin-panel selection-lab-card"><div className="lab-copy"><h2>آزمایشگاه انتخاب سؤال</h2><p>بررسی انتخاب سؤال‌های آزمون</p></div></Link>
       </div>
       <div className="business-section"><SupportPanel admin /><AdminPanel busy={busy} run={run} /><ClinicCounselors /></div>

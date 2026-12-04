@@ -109,6 +109,12 @@ public class AuthExceptionHandler {
             case "No active code" -> "ابتدا کد تأیید درخواست کنید.";
             case "Code expired or invalid" -> "کد تأیید نادرست است یا اعتبار آن تمام شده است.";
             case "Student must be between 8 and 18 years old" -> "سن فرزند هنگام ثبت باید بین ۸ تا ۱۸ سال باشد.";
+            case "Student already exists" -> "دانش‌آموزی با این کد ملی قبلاً ثبت شده است؛ کد ملی را بررسی کنید. برای تغییر مدرسه از فرایند انتقال استفاده کنید.";
+            case "Student record is inactive" -> "این کد ملی قبلاً برای دانش‌آموزی ثبت و سپس غیرفعال شده است. کد ملی دانش‌آموز را بررسی کنید؛ برای بررسی یا فعال‌سازی رکورد قبلی با پشتیبانی تماس بگیرید.";
+            case "Student has linked records and cannot be permanently deleted" -> "این دانش‌آموز به والد، انتقال یا درخواست تغییر شماره مرتبط است و حذف قطعی آن ممکن نیست. می‌توانید او را غیرفعال کنید.";
+            case "Deactivate student before permanent deletion" -> "پیش از حذف قطعی، دانش‌آموز را غیرفعال کنید.";
+            case "Student deletion request already pending" -> "برای این دانش‌آموز قبلاً درخواست حذف ثبت شده و در انتظار بررسی است.";
+            case "Linked parent mobile cannot be changed directly" -> "شمارهٔ والدِ متصل را نمی‌توان مستقیم ویرایش کرد؛ از فرایند تغییر شماره استفاده کنید.";
             case "Expected Jalali date yyyy/MM/dd", "Invalid Jalali date" -> "تاریخ تولد شمسی معتبر وارد کنید.";
             default -> switch (exception.getStatusCode().value()) {
                 case 400 -> "اطلاعات ارسالی معتبر نیست.";

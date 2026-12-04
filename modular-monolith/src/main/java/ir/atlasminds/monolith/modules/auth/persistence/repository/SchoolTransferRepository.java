@@ -13,6 +13,7 @@ public interface SchoolTransferRepository extends JpaRepository<SchoolTransferEn
     List<SchoolTransferEntity> findByStudentIdInOrderByCreatedAtDesc(List<UUID> studentIds);
     List<SchoolTransferEntity> findBySourceSchoolIdOrDestinationSchoolIdOrderByCreatedAtDesc(UUID source, UUID destination);
     boolean existsByStudentIdAndStatusIn(UUID studentId, List<String> statuses);
+    boolean existsByStudentId(UUID studentId);
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from SchoolTransferEntity t where t.id = :id")
     Optional<SchoolTransferEntity> findLocked(@Param("id") UUID id);

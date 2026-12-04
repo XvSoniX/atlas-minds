@@ -10,9 +10,9 @@ export const DIMENSION_LABEL: Record<string, string> = {
 
 export const dimensionLabel = (dimension: string): string => DIMENSION_LABEL[dimension] ?? dimension
 
-/** A: 8–11, B: 11–14, C: 14–18 — the age bands used by the item bank and the simulator. */
+/** Age groups used by the question bank and review filter. */
 export const AGE_BAND_TEXT: Record<string, string> = {
-  A: '۸ تا ۱۱ سال',
-  B: '۱۱ تا ۱۴ سال',
+  A: '۸ تا ۱۲ سال',
+  B: '۱۲ تا ۱۴ سال',
   C: '۱۴ تا ۱۸ سال',
 }

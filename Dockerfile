@@ -3,7 +3,7 @@ WORKDIR /src
 COPY mvnw ./
 COPY .mvn .mvn
 COPY modular-monolith/pom.xml modular-monolith/pom.xml
-RUN chmod +x mvnw && ./mvnw -B -ntp -f modular-monolith/pom.xml -DskipTests dependency:go-offline
+RUN chmod +x mvnw
 COPY modular-monolith/src modular-monolith/src
 RUN ./mvnw -B -ntp -f modular-monolith/pom.xml -DskipTests package
 

@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/consulting")
@@ -48,8 +49,8 @@ public class ItemReviewController {
     }
 
     @GetMapping("/reviews/queue")
-    public List<QueueItemResponse> getReviewQueue() {
-        return reviewService.getReviewQueue();
+    public List<QueueItemResponse> getReviewQueue(@RequestParam UUID orgId) {
+        return reviewService.getReviewQueue(orgId);
     }
 
     @PostMapping("/resolutions")

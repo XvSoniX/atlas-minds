@@ -1,0 +1,20 @@
+databaseChangeLog:
+  - changeSet:
+      id: 011-scope-item-reviews-to-organization
+      author: atlasminds
+      changes:
+        - dropUniqueConstraint:
+            tableName: item_reviews
+            constraintName: uk_item_reviews_target
+        - addUniqueConstraint:
+            tableName: item_reviews
+            columnNames: org_id, reviewer_user_id, kind, target_id, target_version
+            constraintName: uk_item_reviews_org_target
+        - createIndex:
+            tableName: item_reviews
+            indexName: idx_item_reviews_org_kind
+            columns:
+              - column:
+                  name: org_id
+              - column:
+                  name: kind

@@ -34,10 +34,14 @@ export interface AdminQuestion {
   ageBand: AgeBand
   dimension: Dimension
   active: boolean
+  reviewStatus: 'PENDING' | 'ACCEPTED' | 'NEEDS_REVISION' | 'REJECTED'
   diagram?: string | null
+  correctAnswerIndex?: number
+  difficulty?: number
+  discrimination?: number
 }
 
-export type AdminQuestionInput = Omit<AdminQuestion, 'id'>
+export type AdminQuestionInput = Omit<AdminQuestion, 'id' | 'reviewStatus'>
 
 export interface QuestionFilters {
   ageBand?: AgeBand

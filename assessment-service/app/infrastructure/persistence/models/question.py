@@ -30,6 +30,7 @@ class QuestionModel(Base, TimestampMixin):
         nullable=False
     )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False, index=True)
+    review_status: Mapped[str] = mapped_column(String(32), default="PENDING", nullable=False, index=True)
 
     # Relationships
     versions: Mapped[List["QuestionVersionModel"]] = relationship(

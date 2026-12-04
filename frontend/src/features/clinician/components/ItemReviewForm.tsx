@@ -19,12 +19,13 @@ import {
 const RELEVANCE_SCORES: RelevanceScore[] = [1, 2, 3, 4]
 
 interface Props {
+  orgId: string
   entry: ReviewQueueEntry
   onSaved: (revision: number, status: ReviewStatus) => void
   onConflict: () => void
 }
 
-export function ItemReviewForm({ entry, onSaved, onConflict }: Props) {
+export function ItemReviewForm({ orgId, entry, onSaved, onConflict }: Props) {
   const [payload, setPayload] = useState<ItemReviewPayload>(
     entry.myReview?.payload ?? EMPTY_ITEM_REVIEW,
   )
@@ -48,6 +49,7 @@ export function ItemReviewForm({ entry, onSaved, onConflict }: Props) {
     enabled: !submitting && status === 'DRAFT',
     save: async (draft) => {
       const response = await clinicianApi.saveReview(entry.kind, entry.targetId, {
+        orgId,
         targetVersion: entry.targetVersion,
         status: 'DRAFT',
         revision,
@@ -63,6 +65,7 @@ export function ItemReviewForm({ entry, onSaved, onConflict }: Props) {
     setError(undefined)
     try {
       const response = await clinicianApi.saveReview(entry.kind, entry.targetId, {
+        orgId,
         targetVersion: entry.targetVersion,
         status: 'SUBMITTED',
         revision,
@@ -96,7 +99,7 @@ export function ItemReviewForm({ entry, onSaved, onConflict }: Props) {
     <div className="space-y-5">
       <PanelSectionTitle
         title={entry.itemCode ? `گویهٔ ${entry.itemCode}` : 'کارت داوری'}
-        description="امتیاز ارتباط با سازه، اقدام پیشنهادی و یادداشت بالینی را ثبت کنید."
+        description="یکی از سه تصمیم داوری را انتخاب کنید؛ برای نیاز به بازبینی، دلیل اصلاح را بنویسید."
         actions={
           <>
             <PanelBadge
@@ -118,6 +121,9 @@ export function ItemReviewForm({ entry, onSaved, onConflict }: Props) {
             </PanelBadge>
             <PanelBadge tone={status === 'SUBMITTED' ? 'ok' : 'muted'}>
               {status === 'SUBMITTED' ? 'ثبت نهایی' : 'پیش‌نویس'}
+            </PanelBadge>
+            <PanelBadge tone={entry.reviewStatus === 'ACCEPTED' ? 'ok' : entry.reviewStatus === 'REJECTED' ? 'critical' : 'warning'}>
+              {entry.reviewStatus === 'ACCEPTED' ? 'تأییدشده برای آزمون' : entry.reviewStatus === 'NEEDS_REVISION' ? 'نیازمند بازبینی' : entry.reviewStatus === 'REJECTED' ? 'ردشده' : 'در انتظار تصمیم'}
             </PanelBadge>
           </>
         }
@@ -188,7 +194,7 @@ export function ItemReviewForm({ entry, onSaved, onConflict }: Props) {
         <span>اقدام پیشنهادی</span>
         <select
           value={payload.suggestedAction}
-          onChange={(event) => update({ suggestedAction: event.target.value as SuggestedAction })}
+          onChange={(event) => update({ suggestedAction: event.target.value as SuggestedAction, note: '' })}
         >
           {Object.entries(ACTION_LABEL).map(([value, label]) => (
             <option key={value} value={value}>
@@ -198,14 +204,11 @@ export function ItemReviewForm({ entry, onSaved, onConflict }: Props) {
         </select>
       </label>
 
-      <label className="panel-field">
-        <span>یادداشت بالینی</span>
-        <textarea
-          value={payload.note}
-          onChange={(event) => update({ note: event.target.value })}
-          placeholder="ابهام زبانی، بار فرهنگی، یا پیشنهاد بازنویسی…"
-        />
-      </label>
+      {payload.suggestedAction === 'NEEDS_REVISION' && <label className="panel-field">
+        <span>اصلاح موردنیاز</span>
+        <textarea required value={payload.note} onChange={(event) => update({ note: event.target.value })}
+          placeholder="دقیقاً توضیح دهید چه چیزی باید اصلاح شود…" />
+      </label>}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <PanelBadge
@@ -217,7 +220,7 @@ export function ItemReviewForm({ entry, onSaved, onConflict }: Props) {
         </PanelBadge>
         <Button
           onClick={submitFinal}
-          disabled={submitting || payload.outOfScope}
+          disabled={submitting || payload.outOfScope || (payload.suggestedAction === 'NEEDS_REVISION' && !payload.note.trim())}
           data-icon="inline-start"
           className="gradient-button"
         >

@@ -110,7 +110,8 @@ async def seed_data():
                 q_model = QuestionModel(
                     code=q_code,
                     question_type=item.get("question_type", "MULTIPLE_CHOICE"),
-                    is_active=True
+                    is_active=False,
+                    review_status="PENDING"
                 )
                 await question_repo.create_question(q_model)
                 await session.flush()
@@ -124,7 +125,7 @@ async def seed_data():
                 v_model = QuestionVersionModel(
                     question_id=q_model.id,
                     version=version_num,
-                    status="DRAFT" if item.get("review_action") == "NEEDS_REVISION" else item.get("status", "PUBLISHED"),
+                    status="DRAFT",
                     content=item["content"],
                     question_type=item.get("question_type", "MULTIPLE_CHOICE"),
                     options=item["options"],
@@ -140,17 +141,12 @@ async def seed_data():
                     exposure_limit=item.get("exposure_limit", 100),
                     diagram=item.get("diagram"),
                 )
-                if item.get("review_action") == "NEEDS_REVISION":
-                    q_model.is_active = False
                 await question_repo.create_version(v_model)
                 await session.flush()
                 created_versions += 1
             else:
                 if item.get("diagram") and not getattr(v_model, "diagram", None):
                     v_model.diagram = item["diagram"]
-                if item.get("review_action") == "NEEDS_REVISION":
-                    v_model.status = "DRAFT"
-                    q_model.is_active = False
 
             # Associate question with profile
             assoc = await profile_repo.associate_question(profile.id, q_model.id, is_active=True)

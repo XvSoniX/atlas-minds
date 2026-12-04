@@ -5,12 +5,14 @@ import ir.atlasminds.monolith.modules.consulting.persistence.entity.ItemReviewHi
 import ir.atlasminds.monolith.modules.consulting.persistence.entity.ReviewResolution;
 import ir.atlasminds.monolith.modules.consulting.domain.enums.ReviewKind;
 import ir.atlasminds.monolith.modules.consulting.domain.enums.ReviewStatus;
+import ir.atlasminds.monolith.modules.consulting.domain.enums.ResolutionAction;
 import ir.atlasminds.monolith.modules.consulting.application.dto.ItemReviewResponse;
 import ir.atlasminds.monolith.modules.consulting.application.dto.QueueItemResponse;
 import ir.atlasminds.monolith.modules.consulting.application.dto.ResolutionResponse;
 import ir.atlasminds.monolith.modules.consulting.application.dto.SaveResolutionRequest;
 import ir.atlasminds.monolith.modules.consulting.application.dto.SaveReviewRequest;
 import ir.atlasminds.monolith.modules.consulting.application.exception.ResourceNotFoundException;
+import ir.atlasminds.monolith.modules.consulting.application.exception.BusinessRuleException;
 import ir.atlasminds.monolith.modules.consulting.application.exception.RevisionConflictException;
 import ir.atlasminds.monolith.modules.consulting.persistence.repository.ItemReviewHistoryRepository;
 import ir.atlasminds.monolith.modules.consulting.persistence.repository.ItemReviewRepository;
@@ -43,11 +45,24 @@ public class ItemReviewService {
 
     @Transactional("consultingTransactionManager")
     public ItemReviewResponse saveReview(ReviewKind kind, String targetId, SaveReviewRequest request) {
+        tenantAccessGuard.requireActiveMember(request.orgId());
+        ResolutionAction decision = null;
+        String note = request.notes() == null ? "" : request.notes().trim();
+        if (kind == ReviewKind.ITEM) {
+            decision = switch (String.valueOf(request.suggestedAction())) {
+                case "KEEP" -> ResolutionAction.ACCEPTED;
+                case "NEEDS_REVISION" -> ResolutionAction.NEEDS_REVISION;
+                case "DROP" -> ResolutionAction.REJECTED;
+                default -> throw new BusinessRuleException("Choose a valid question decision");
+            };
+            if (request.status() == ReviewStatus.SUBMITTED && decision == ResolutionAction.NEEDS_REVISION && note.isBlank())
+                throw new BusinessRuleException("A revision comment is required");
+        }
         UUID currentUserId = tenantAccessGuard.getCurrentUserId();
         String payloadJson = buildPayloadJson(request);
 
-        Optional<ItemReview> existingOpt = reviewRepository.findByReviewerUserIdAndKindAndTargetIdAndTargetVersion(
-                currentUserId, kind, targetId, request.targetVersion()
+        Optional<ItemReview> existingOpt = reviewRepository.findByOrgIdAndReviewerUserIdAndKindAndTargetIdAndTargetVersion(
+                request.orgId(), currentUserId, kind, targetId, request.targetVersion()
         );
 
         ItemReview review;
@@ -67,9 +82,6 @@ public class ItemReviewService {
             review.setStatus(newStatus);
             review.setPayloadJson(payloadJson);
             review.setRevision(review.getRevision() + 1);
-            if (request.orgId() != null) {
-                review.setOrgId(request.orgId());
-            }
         } else {
             review = new ItemReview(
                     request.orgId(),
@@ -93,6 +105,19 @@ public class ItemReviewService {
         );
         historyRepository.saveAndFlush(history);
 
+        if (decision != null && request.status() == ReviewStatus.SUBMITTED) {
+            ReviewResolution resolution = resolutionRepository.findByTargetIdAndTargetVersion(targetId, request.targetVersion())
+                    .orElse(new ReviewResolution(targetId, request.targetVersion(), currentUserId, decision,
+                            decision == ResolutionAction.NEEDS_REVISION ? note : decision.name()));
+            resolution.setAction(decision);
+            resolution.setReason(decision == ResolutionAction.NEEDS_REVISION ? note : decision.name());
+            resolution.setAnalystUserId(currentUserId);
+            resolution.setSyncPending(true);
+            resolution.setSyncNextAttemptAt(java.time.Instant.now());
+            resolution.setSyncLastError(null);
+            resolutionRepository.saveAndFlush(resolution);
+        }
+
         return ItemReviewResponse.from(saved);
     }
 
@@ -107,10 +132,20 @@ public class ItemReviewService {
 
     @Transactional(transactionManager = "consultingTransactionManager", readOnly = true)
     public List<QueueItemResponse> getReviewQueue() {
-        List<ItemReview> allReviews = reviewRepository.findAll();
+        return summarizeQueue(reviewRepository.findAll());
+    }
+
+    @Transactional(transactionManager = "consultingTransactionManager", readOnly = true)
+    public List<QueueItemResponse> getReviewQueue(UUID orgId) {
+        tenantAccessGuard.requireActiveMember(orgId);
+        return summarizeQueue(reviewRepository.findByOrgIdAndKind(orgId, ReviewKind.ITEM));
+    }
+
+    private List<QueueItemResponse> summarizeQueue(List<ItemReview> allReviews) {
         Map<String, List<ItemReview>> grouped = new HashMap<>();
 
         for (ItemReview r : allReviews) {
+            if (r.getStatus() != ReviewStatus.SUBMITTED) continue;
             String key = r.getTargetId() + "::" + r.getTargetVersion();
             grouped.computeIfAbsent(key, k -> new ArrayList<>()).add(r);
         }

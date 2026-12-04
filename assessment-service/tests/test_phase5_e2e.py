@@ -41,7 +41,7 @@ async def test_java_review_resolution_synchronizes_to_assessment():
         })
         assert question.status_code == 201, question.text
         review = await client.put(f"{consulting_base}/reviews/ITEM/{code}", headers=headers,
-                                  json={"targetVersion": "1.0", "status": "SUBMITTED", "relevance": 4})
+                                  json={"orgId": str(uuid4()), "targetVersion": "1.0", "status": "DRAFT", "relevance": 4, "suggestedAction": "KEEP"})
         assert review.status_code == 200, review.text
         for action, expected in [("HOLD", "DRAFT"), ("ACCEPTED", "PUBLISHED")]:
             response = await client.post(consulting_base + "/resolutions", headers=headers,
@@ -59,6 +59,53 @@ async def test_java_review_resolution_synchronizes_to_assessment():
             assert listed.status_code == 200, listed.text
             matched = [item for item in listed.json() if item["code"] == code]
             assert len(matched) == 1 and matched[0]["status"] == expected
+
+
+async def test_reviewer_decision_controls_question_eligibility():
+    suffix = uuid4().hex[:12]
+    code = f"REVIEW-{suffix}"
+    credentials = {"identifier": f"reviewer-{suffix}", "identifierType": "USERNAME", "password": "example-password"}
+    auth_base = "http://modular-monolith:8090/api/v1/auth"
+    assessment_base = "http://127.0.0.1:8000/api/v1/assessments"
+    consulting_base = "http://modular-monolith:8090/api/v1/consulting"
+    async with httpx.AsyncClient(timeout=30) as client:
+        registered = await client.post(auth_base + "/register", json=credentials)
+        assert registered.status_code == 201, registered.text
+        db = await asyncpg.connect(host="postgres", user="phase9_auth", password="dev-only-auth", database="atlasminds_auth")
+        try:
+            assert await db.fetchval("select current_setting('cluster_name')") == "zango_phase9_isolated"
+            await db.execute("INSERT INTO user_roles (user_id, role_id, assigned_at) SELECT $1, id, now() FROM roles WHERE name = 'ROLE_ADMIN'", UUID(registered.json()["id"]))
+        finally:
+            await db.close()
+        login = await client.post(auth_base + "/login", json=credentials)
+        assert login.status_code == 200, login.text
+        headers = {"Authorization": f"Bearer {login.json()['accessToken']}"}
+        created = await client.post(assessment_base + "/admin/questions", headers=headers, json={
+            "code": code, "content": "Review gate test", "options": [{"key": "A", "text": "Yes"}],
+            "correct_answer": "A", "dimensions": {"logical_reasoning": 1.0}, "difficulty": 0,
+            "discrimination": 1.0, "min_age": 8, "max_age": 12,
+        })
+        assert created.status_code == 201, created.text
+        assert created.json()["review_status"] == "PENDING" and not created.json()["is_active"]
+        forbidden_activation = await client.put(assessment_base + f"/admin/questions/{created.json()['id']}/active", headers=headers, json={"active": True})
+        assert forbidden_activation.status_code == 409
+        org_id = str(uuid4())
+        for action, expected in [("KEEP", "ACCEPTED"), ("NEEDS_REVISION", "NEEDS_REVISION"), ("DROP", "REJECTED")]:
+            review = await client.put(f"{consulting_base}/reviews/ITEM/{code}", headers=headers, json={
+                "orgId": org_id, "targetVersion": "1", "status": "SUBMITTED", "relevance": 4,
+                "suggestedAction": action, "notes": "Clarify wording" if action == "NEEDS_REVISION" else "",
+            })
+            assert review.status_code == 200, review.text
+            for _ in range(20):
+                await asyncio.sleep(1)
+                listed = await client.get(assessment_base + "/admin/questions", headers=headers)
+                assert listed.status_code == 200, listed.text
+                question = next(item for item in listed.json() if item["code"] == code)
+                if question["review_status"] == expected:
+                    break
+            else:
+                pytest.fail(f"Review decision did not synchronize: {action} -> {question}")
+            assert question["is_active"] is (expected == "ACCEPTED")
 
 
 async def test_registration_payment_assessment_report_and_transfer():
@@ -92,7 +139,7 @@ async def test_registration_payment_assessment_report_and_transfer():
             await db.close()
         admin = await login(admin_credentials)
 
-        async def approved(name, role, mobile, document=False):
+        async def approved(name, role, mobile, document=False, clinic_id=None, clinic_manager_token=None):
             credentials, _, token = await account(name)
             if name == "parent1":
                 await call("GET", auth_base, "/children", token, 403)
@@ -106,9 +153,14 @@ async def test_registration_payment_assessment_report_and_transfer():
             await call("POST", auth_base, path + "/otp/verify", token, 204, json={"code": "12345"})
             if document:
                 await call("PUT", auth_base, path + "/document", token, 204, files={"file": ("proof.pdf", b"%PDF-example", "application/pdf")})
-            submitted = await call("POST", auth_base, path + "/submit", token)
-            if submitted["status"] != "APPROVED":
-                await call("POST", auth_base, f"/admin/role-applications/{application['id']}/review", admin, json={"decision": "APPROVED"})
+            if role == "COUNSELOR":
+                assert clinic_id and clinic_manager_token
+                request = await call("POST", auth_base, path + "/clinic-request", token, json={"clinicId": clinic_id})
+                await call("POST", auth_base, f"/clinics/{clinic_id}/counselors/{request['id']}/decision", clinic_manager_token, json={"approve": True})
+            else:
+                submitted = await call("POST", auth_base, path + "/submit", token)
+                if submitted["status"] != "APPROVED":
+                    await call("POST", auth_base, f"/admin/role-applications/{application['id']}/review", admin, json={"decision": "APPROVED"})
             return await login(credentials)
 
         manager1 = await approved("manager1", "SCHOOL_MANAGER", "09123456780", True)
@@ -125,7 +177,7 @@ async def test_registration_payment_assessment_report_and_transfer():
         await call("POST", auth_base, f"/admin/organization-applications/{clinic['id']}/review", admin, json={"decision": "APPROVED"})
         counselor_mobile = f"09{uuid4().int % 1000000000:09d}"
         invitation = await call("POST", auth_base, f"/clinics/{clinic['id']}/counselors", clinic_manager, json={"firstName": "Ali", "lastName": "Test", "mobile": counselor_mobile})
-        counselor = await approved("counselor", "COUNSELOR", counselor_mobile)
+        counselor = await approved("counselor", "COUNSELOR", counselor_mobile, clinic_id=clinic["id"], clinic_manager_token=clinic_manager)
 
         async def school(manager, name):
             result = await call("POST", auth_base, "/organization-applications/SCHOOL", manager, json={"name": name})
@@ -190,12 +242,17 @@ async def test_registration_payment_assessment_report_and_transfer():
         else:
             pytest.fail("assessment did not finish after 100 answers")
         await school_status("COMPLETED")
-        report1 = await call("GET", assessment_base, f"/{session}/report", parent1)
-        assert report1 == await call("GET", assessment_base, f"/{session}/report", parent2)
+        await call("GET", assessment_base, f"/{session}/report", parent1, 403)
         await call("GET", assessment_base, f"/{session}/report", manager1, 403)
         groups = await call("GET", assessment_base, "/clinical/reports/grouped", counselor)
         assert any(group["school_name"] == school_name and any(item["session_id"] == session for item in group["reports"]) for group in groups)
         await call("GET", assessment_base, f"/{session}/clinical-report", counselor)
+        await call("POST", assessment_base, f"/{session}/clinical-report/approve", parent1, 403)
+        approved = await call("POST", assessment_base, f"/{session}/clinical-report/approve", counselor)
+        assert approved["clinician_review_status"] == "APPROVED"
+        report1 = await call("GET", assessment_base, f"/{session}/report", parent1)
+        assert report1 == await call("GET", assessment_base, f"/{session}/report", parent2)
+        assert report1["technical_audit"] is None
         await call("POST", auth_base, f"/children/{student_id}/transfers", parent1, 400, json={"destinationSchoolId": str(uuid4())})
         transfer = await call("POST", auth_base, f"/children/{student_id}/transfers", parent1, json={"destinationSchoolId": school2})
         decision = f"/school-transfers/{transfer['id']}/decision"

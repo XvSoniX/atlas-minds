@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.infrastructure.persistence.database import get_db_session
 from app.infrastructure.persistence.repositories.question_repo import QuestionRepository
+from app.infrastructure.persistence.repositories.profile_repo import AssessmentProfileRepository
 from app.infrastructure.persistence.models.question import QuestionModel, QuestionVersionModel
 from app.infrastructure.security.jwt import (
     AuthenticatedUser,
@@ -34,6 +35,15 @@ class CreateQuestionRequest(BaseModel):
     min_age: int = 8
     max_age: int = 12
     estimated_time: int = 60
+    diagram: Optional[str] = None
+
+
+class UpdateQuestionRequest(CreateQuestionRequest):
+    correct_answer: Optional[str] = None
+
+
+class ActiveRequest(BaseModel):
+    active: bool
 
 
 class ReviewSyncRequest(BaseModel):
@@ -45,6 +55,7 @@ class ReviewSyncRequest(BaseModel):
 
 class AdminQuestionListItem(BaseModel):
     id: int
+    version: int
     code: str
     content: str
     diagram: Optional[str] = None
@@ -53,13 +64,17 @@ class AdminQuestionListItem(BaseModel):
     max_age: int
     status: str
     is_active: bool
+    review_status: str
     dimensions: Dict[str, float] = {}
+    difficulty: float = 0.0
+    discrimination: float = 1.0
 
 
 def _list_item(question: QuestionModel) -> AdminQuestionListItem:
-    version = question.get_active_version() or question.get_latest_version()
+    version = question.get_latest_version()
     return AdminQuestionListItem(
         id=question.id,
+        version=version.version if version else 0,
         code=question.code,
         content=version.content if version else "",
         diagram=getattr(version, "diagram", None) if version else None,
@@ -68,7 +83,10 @@ def _list_item(question: QuestionModel) -> AdminQuestionListItem:
         max_age=version.max_age if version else 0,
         status=version.status if version else "MISSING",
         is_active=bool(question.is_active),
+        review_status=question.review_status,
         dimensions=version.dimensions or {} if version else {},
+        difficulty=version.difficulty if version else 0.0,
+        discrimination=version.discrimination if version else 1.0,
     )
 
 
@@ -142,13 +160,14 @@ async def create_question(
     question = QuestionModel(
         code=request.code.strip(),
         question_type="MULTIPLE_CHOICE",
-        is_active=True,
+        is_active=False,
+        review_status="PENDING",
     )
     await repo.create_question(question)
     version = QuestionVersionModel(
         question_id=question.id,
         version=1,
-        status=QuestionVersionStatus.PUBLISHED.value,
+        status=QuestionVersionStatus.DRAFT.value,
         content=request.content.strip(),
         question_type="MULTIPLE_CHOICE",
         options=request.options,
@@ -160,11 +179,69 @@ async def create_question(
         max_age=request.max_age,
         estimated_time=request.estimated_time,
         dimensions=request.dimensions,
+        diagram=request.diagram,
     )
     await repo.create_version(version)
+    profile = await AssessmentProfileRepository(db).get_by_code("TECHNICAL_TALENT_V1", version=1)
+    if profile:
+        await AssessmentProfileRepository(db).associate_question(profile.id, question.id, is_active=True)
     await db.commit()
     saved = await repo.get_by_id(question.id)
     return _list_item(saved)
+
+
+@router.put("/{question_id}", response_model=AdminQuestionListItem)
+async def update_question(
+    question_id: int,
+    request: UpdateQuestionRequest,
+    user: AuthenticatedUser = Depends(require_role("ADMIN")),
+    db: AsyncSession = Depends(get_db_session),
+) -> AdminQuestionListItem:
+    del user
+    repo = QuestionRepository(db)
+    question = await repo.get_by_id(question_id)
+    if not question:
+        raise HTTPException(status_code=404, detail="Question not found")
+    if request.code.strip() != question.code:
+        raise HTTPException(status_code=400, detail="Question code cannot be changed")
+    previous = question.get_latest_version()
+    answer = request.correct_answer or (previous.correct_answer if previous else None)
+    if answer not in {str(option.get("key", "")) for option in request.options}:
+        raise HTTPException(status_code=422, detail="correct_answer must match an option key")
+    version = QuestionVersionModel(
+        question_id=question.id, version=previous.version + 1 if previous else 1,
+        status=QuestionVersionStatus.DRAFT.value, content=request.content.strip(),
+        question_type="MULTIPLE_CHOICE", options=request.options, correct_answer=answer,
+        difficulty=request.difficulty, discrimination=request.discrimination,
+        guessing=request.guessing, min_age=request.min_age, max_age=request.max_age,
+        estimated_time=request.estimated_time, dimensions=request.dimensions,
+        diagram=request.diagram,
+    )
+    await repo.create_version(version)
+    question.review_status = "PENDING"
+    question.is_active = False
+    await db.commit()
+    await db.refresh(question, attribute_names=["versions"])
+    return _list_item(question)
+
+
+@router.put("/{question_id}/active", response_model=AdminQuestionListItem)
+async def set_question_active(
+    question_id: int,
+    request: ActiveRequest,
+    user: AuthenticatedUser = Depends(require_role("ADMIN")),
+    db: AsyncSession = Depends(get_db_session),
+) -> AdminQuestionListItem:
+    del user
+    repo = QuestionRepository(db)
+    question = await repo.get_by_id(question_id)
+    if not question:
+        raise HTTPException(status_code=404, detail="Question not found")
+    if request.active and question.review_status != "ACCEPTED":
+        raise HTTPException(status_code=409, detail="Reviewer approval is required before activation")
+    question.is_active = request.active
+    await db.commit()
+    return _list_item(await repo.get_by_id(question.id))
 
 
 @router.post("/review-sync", response_model=AdminQuestionListItem)
@@ -186,12 +263,15 @@ async def sync_review_decision(
 
     if request.decision == "ACCEPTED":
         question.is_active = True
+        question.review_status = "ACCEPTED"
         version.status = QuestionVersionStatus.PUBLISHED.value
     elif request.decision == "REJECTED":
         question.is_active = False
+        question.review_status = "REJECTED"
         version.status = QuestionVersionStatus.ARCHIVED.value
     else:
         question.is_active = False
+        question.review_status = "NEEDS_REVISION"
         version.status = QuestionVersionStatus.DRAFT.value
 
     await db.commit()
@@ -210,6 +290,8 @@ async def activate_question(
     question = await repo.get_by_id(question_id)
     if not question:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Question not found")
+    if question.review_status != "ACCEPTED":
+        raise HTTPException(status_code=409, detail="Reviewer approval is required before activation")
     question.is_active = True
     await db.commit()
     saved = await repo.get_by_id(question.id)

@@ -103,7 +103,9 @@ services:
       timeout: 5s
       retries: 10
       start_period: 120s
-    networks: [application, data]
+    ports:
+      - "${ATLAS_BIND:-0.0.0.0}:${ATLAS_MONOLITH_PORT:-8410}:8090"
+    networks: [edge, application, data]
     logging: *logging
 
   assessment:
@@ -129,16 +131,21 @@ services:
       timeout: 5s
       retries: 10
       start_period: 180s
-    networks: [application, data]
+    ports:
+      - "${ATLAS_BIND:-0.0.0.0}:${ATLAS_ASSESSMENT_PORT:-8411}:8000"
+    networks: [edge, application, data]
     logging: *logging
 
   frontend:
     build: ./frontend
     restart: unless-stopped
+    ports:
+      - "${ATLAS_BIND:-0.0.0.0}:${ATLAS_FRONTEND_PORT:-8412}:3000"
     networks: [edge]
     logging: *logging
 
   nginx:
+    profiles: [local-nginx]
     build:
       context: .
       dockerfile: modular-monolith/infrastructure/Dockerfile.dev-nginx

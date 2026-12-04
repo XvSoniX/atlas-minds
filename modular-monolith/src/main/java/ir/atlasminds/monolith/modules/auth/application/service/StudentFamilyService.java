@@ -25,16 +25,23 @@ public class StudentFamilyService {
                                String sourceSchoolName, String destinationSchoolName) {}
     public record SchoolView(UUID id, String name) {}
     public record AssessmentEntry(UUID studentId, int age, String status, UUID schoolId, String schoolName) {}
+    public record AdminStudent(UUID id, UUID schoolId, String schoolName, String firstName, String lastName,
+                               String nationalId, String parentMobileOne, String parentMobileTwo, boolean active) {}
+    public record DeletionRequest(UUID id, UUID studentId, UUID schoolId, String studentName, String reason,
+                                  String status, String reviewNote, Instant createdAt) {}
     private final SchoolStudentRepository students;
     private final StudentParentRepository parents;
     private final SchoolTransferRepository transfers;
     private final OrganizationApplicationRepository organizations;
     private final RoleApplicationRepository roles;
     private final StudentMobileChangeRepository mobileChanges;
+    private final StudentDeletionRequestRepository deletionRequests;
 
     public StudentFamilyService(SchoolStudentRepository students, StudentParentRepository parents, SchoolTransferRepository transfers,
-                                OrganizationApplicationRepository organizations, RoleApplicationRepository roles, StudentMobileChangeRepository mobileChanges) {
-        this.students = students; this.parents = parents; this.transfers = transfers; this.organizations = organizations; this.roles = roles; this.mobileChanges = mobileChanges;
+                                OrganizationApplicationRepository organizations, RoleApplicationRepository roles,
+                                StudentMobileChangeRepository mobileChanges, StudentDeletionRequestRepository deletionRequests) {
+        this.students = students; this.parents = parents; this.transfers = transfers; this.organizations = organizations;
+        this.roles = roles; this.mobileChanges = mobileChanges; this.deletionRequests = deletionRequests;
     }
 
     @Transactional
@@ -44,7 +51,9 @@ public class StudentFamilyService {
         String mobile = required(input.parentMobileOne(), 11), second = optional(input.parentMobileTwo(), 11);
         if (!validNationalId(national) || !mobile.matches("09[0-9]{9}") || (second != null && (!second.matches("09[0-9]{9}") || second.equals(mobile))))
             throw error(HttpStatus.BAD_REQUEST, "Invalid national ID or parent mobile");
-        if (students.existsByNationalId(national)) throw error(HttpStatus.CONFLICT, "Student already exists");
+        students.findLockedByNationalId(national).ifPresent(existing -> {
+            throw error(HttpStatus.CONFLICT, existing.isActive() ? "Student already exists" : "Student record is inactive");
+        });
         var student = new SchoolStudentEntity();
         student.setId(UUID.randomUUID()); student.setSchoolId(schoolId); student.setFirstName(first); student.setLastName(last);
         student.setNationalId(national); student.setParentMobileOne(mobile); student.setParentMobileTwo(second); student.setCreatedAt(Instant.now());
@@ -289,6 +298,112 @@ public class StudentFamilyService {
                 .filter(request -> !request.getDestinationSchoolId().equals(schoolId)
                         || (!request.getStatus().equals("PARENT_REQUESTED") && !request.getStatus().equals("PARENT_APPROVAL_PENDING") && !request.getStatus().equals("PARENT_REJECTED") && !request.getStatus().equals("SOURCE_REJECTED")))
                 .map(this::transfer).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<AdminStudent> adminStudents() {
+        return students.findAll().stream().map(this::adminView).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public AdminStudent adminStudent(UUID id) {
+        return adminView(students.findById(id).orElseThrow(() -> error(HttpStatus.NOT_FOUND, "Student not found")));
+    }
+
+    @Transactional
+    public AdminStudent adminCreate(UUID admin, UUID schoolId, Registration input) {
+        StudentView created = register(admin, schoolId, input);
+        return adminStudent(created.id());
+    }
+
+    @Transactional
+    public AdminStudent adminUpdate(UUID id, Registration input) {
+        var student = students.findLocked(id).orElseThrow(() -> error(HttpStatus.NOT_FOUND, "Student not found"));
+        String first = required(input.firstName(), 100), last = required(input.lastName(), 100);
+        String national = required(input.nationalId(), 10), mobile = required(input.parentMobileOne(), 11);
+        String second = optional(input.parentMobileTwo(), 11);
+        if (!validNationalId(national) || !mobile.matches("09[0-9]{9}") || (second != null && (!second.matches("09[0-9]{9}") || second.equals(mobile))))
+            throw error(HttpStatus.BAD_REQUEST, "Invalid national ID or parent mobile");
+        if (!student.getNationalId().equals(national) && students.existsByNationalId(national))
+            throw error(HttpStatus.CONFLICT, "Student already exists");
+        if ((!student.getParentMobileOne().equals(mobile) || !java.util.Objects.equals(student.getParentMobileTwo(), second))
+                && parents.existsByStudentId(id))
+            throw error(HttpStatus.CONFLICT, "Linked parent mobile cannot be changed directly");
+        student.setFirstName(first); student.setLastName(last); student.setNationalId(national);
+        student.setParentMobileOne(mobile); student.setParentMobileTwo(second);
+        return adminView(student);
+    }
+
+    @Transactional
+    public AdminStudent adminSetActive(UUID id, boolean active) {
+        var student = students.findLocked(id).orElseThrow(() -> error(HttpStatus.NOT_FOUND, "Student not found"));
+        student.setActive(active);
+        return adminView(student);
+    }
+
+    @Transactional
+    public void adminDelete(UUID id) {
+        var student = students.findLocked(id).orElseThrow(() -> error(HttpStatus.NOT_FOUND, "Student not found"));
+        if (student.isActive()) throw error(HttpStatus.CONFLICT, "Deactivate student before permanent deletion");
+        if (parents.existsByStudentId(id) || transfers.existsByStudentId(id) || mobileChanges.existsByStudentId(id))
+            throw error(HttpStatus.CONFLICT, "Student has linked records and cannot be permanently deleted");
+        deletionRequests.findBySchoolIdOrderByCreatedAtDesc(student.getSchoolId()).stream()
+                .filter(request -> request.getStudentId().equals(id) && request.getStatus().equals("PENDING"))
+                .forEach(request -> { request.setStatus("APPROVED"); request.setReviewedAt(Instant.now()); });
+        students.delete(student);
+    }
+
+    @Transactional
+    public DeletionRequest requestDeletion(UUID manager, UUID schoolId, UUID studentId, String reason) {
+        schoolManager(manager, schoolId);
+        var student = students.findById(studentId).orElseThrow(() -> error(HttpStatus.NOT_FOUND, "Student not found"));
+        if (!student.getSchoolId().equals(schoolId)) throw error(HttpStatus.NOT_FOUND, "Student not found");
+        if (deletionRequests.existsByStudentIdAndStatus(studentId, "PENDING"))
+            throw error(HttpStatus.CONFLICT, "Student deletion request already pending");
+        var request = new StudentDeletionRequestEntity();
+        request.setId(UUID.randomUUID()); request.setStudentId(studentId); request.setSchoolId(schoolId);
+        request.setRequesterId(manager); request.setReason(required(reason, 1000)); request.setStatus("PENDING");
+        request.setCreatedAt(Instant.now());
+        return deletionView(deletionRequests.save(request));
+    }
+
+    @Transactional(readOnly = true)
+    public List<DeletionRequest> schoolDeletionRequests(UUID manager, UUID schoolId) {
+        schoolManager(manager, schoolId);
+        return deletionRequests.findBySchoolIdOrderByCreatedAtDesc(schoolId).stream().map(this::deletionView).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<DeletionRequest> adminDeletionRequests() {
+        return deletionRequests.findAllByOrderByCreatedAtDesc().stream().map(this::deletionView).toList();
+    }
+
+    @Transactional
+    public DeletionRequest adminDecideDeletion(UUID id, boolean approve, String note) {
+        var request = deletionRequests.findById(id).orElseThrow(() -> error(HttpStatus.NOT_FOUND, "Request not found"));
+        if (!request.getStatus().equals("PENDING")) throw error(HttpStatus.CONFLICT, "Request is not pending");
+        if (approve) {
+            var student = students.findLocked(request.getStudentId()).orElseThrow(() -> error(HttpStatus.NOT_FOUND, "Student not found"));
+            if (parents.existsByStudentId(student.getId()) || transfers.existsByStudentId(student.getId()) || mobileChanges.existsByStudentId(student.getId()))
+                throw error(HttpStatus.CONFLICT, "Student has linked records and cannot be permanently deleted");
+            students.delete(student);
+        }
+        request.setStatus(approve ? "APPROVED" : "REJECTED");
+        request.setReviewNote(optional(note, 1000)); request.setReviewedAt(Instant.now());
+        return deletionView(request);
+    }
+
+    private AdminStudent adminView(SchoolStudentEntity student) {
+        return new AdminStudent(student.getId(), student.getSchoolId(), approvedSchool(student.getSchoolId()).getName(),
+                student.getFirstName(), student.getLastName(), student.getNationalId(), student.getParentMobileOne(),
+                student.getParentMobileTwo(), student.isActive());
+    }
+
+    private DeletionRequest deletionView(StudentDeletionRequestEntity request) {
+        var student = students.findById(request.getStudentId()).orElse(null);
+        String name = student == null ? "دانش‌آموز حذف‌شده" : student.getFirstName() + " " + student.getLastName();
+        return new DeletionRequest(request.getId(), request.getStudentId(), request.getSchoolId(), name,
+                request.getReason(), request.getStatus(), request.getReviewNote(), request.getCreatedAt());
     }
 
     private void requireParent(UUID id) {

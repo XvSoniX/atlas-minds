@@ -38,6 +38,7 @@ export const ROUTE_PATHS = {
   DASHBOARD: '/dashboard',
   ADMIN: '/admin',
   ADMIN_QUESTIONS: '/admin/questions',
+  ADMIN_STUDENTS: '/admin/students',
   ADMIN_SELECTION_LAB: '/admin/selection-lab',
   CLINICIAN: '/clinician',
   CLINICIAN_REVIEWS: '/clinician/reviews',
