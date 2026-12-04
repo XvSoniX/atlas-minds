@@ -1,0 +1,143 @@
+name: atlasminds-server
+
+x-logging: &logging
+  driver: json-file
+  options: {max-size: "10m", max-file: "3"}
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    command: ["postgres", "-c", "cluster_name=atlasminds_server"]
+    environment:
+      POSTGRES_USER: phase9_owner
+      POSTGRES_DB: phase9_control
+      POSTGRES_PASSWORD: ${POSTGRES_OWNER_PASSWORD:?Set POSTGRES_OWNER_PASSWORD}
+      PHASE9_AUTH_PASSWORD: ${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD}
+      PHASE9_USER_PASSWORD: ${USER_DB_PASSWORD:?Set USER_DB_PASSWORD}
+      PHASE9_ADMIN_PASSWORD: ${ADMIN_DB_PASSWORD:?Set ADMIN_DB_PASSWORD}
+      PHASE9_CONSULTING_PASSWORD: ${CONSULTING_DB_PASSWORD:?Set CONSULTING_DB_PASSWORD}
+      PHASE9_ASSESSMENT_PASSWORD: ${ASSESSMENT_DB_PASSWORD:?Set ASSESSMENT_DB_PASSWORD}
+    volumes:
+      - server-postgres:/var/lib/postgresql/data
+      - ../modular-monolith/infrastructure/target-postgres-init.sh:/docker-entrypoint-initdb.d/10-init.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U phase9_owner -d phase9_control"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    networks: [data]
+    logging: *logging
+
+  schema-bootstrap:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: atlasminds-monolith:server
+    entrypoint: ["java", "-Dloader.main=ir.atlasminds.monolith.platform.bootstrap.IsolatedSchemaBootstrap", "-cp", "/app/app.jar", "org.springframework.boot.loader.launch.PropertiesLauncher"]
+    restart: "no"
+    environment:
+      ATLASMINDS_DB_CLUSTER_NAME: atlasminds_server
+      PHASE9_AUTH_PASSWORD: ${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD}
+      PHASE9_USER_PASSWORD: ${USER_DB_PASSWORD:?Set USER_DB_PASSWORD}
+      PHASE9_ADMIN_PASSWORD: ${ADMIN_DB_PASSWORD:?Set ADMIN_DB_PASSWORD}
+      PHASE9_CONSULTING_PASSWORD: ${CONSULTING_DB_PASSWORD:?Set CONSULTING_DB_PASSWORD}
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [data]
+    logging: *logging
+
+  modular-monolith:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: atlasminds-monolith:server
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
+      ATLASMINDS_AUTH_OTP_DEVELOPMENT_ENABLED: "false"
+      AUTH_DB_HOST: postgres
+      AUTH_DB_USERNAME: phase9_auth
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD}
+      USER_DB_HOST: postgres
+      USER_DB_USERNAME: phase9_user
+      USER_DB_PASSWORD: ${USER_DB_PASSWORD:?Set USER_DB_PASSWORD}
+      ADMIN_DB_HOST: postgres
+      ADMIN_DB_USERNAME: phase9_admin
+      ADMIN_DB_PASSWORD: ${ADMIN_DB_PASSWORD:?Set ADMIN_DB_PASSWORD}
+      CONSULTING_DB_HOST: postgres
+      CONSULTING_DB_USERNAME: phase9_consulting
+      CONSULTING_DB_PASSWORD: ${CONSULTING_DB_PASSWORD:?Set CONSULTING_DB_PASSWORD}
+      JWT_PRIVATE_KEY_PATH: /run/secrets/private.pem
+      JWT_ISSUER: ${JWT_ISSUER:?Set JWT_ISSUER}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:?Set JWT_AUDIENCE}
+      ASSESSMENT_SYNC_URL: http://assessment:8000
+      ASSESSMENT_SYNC_TOKEN: ${ASSESSMENT_SYNC_TOKEN:?Set ASSESSMENT_SYNC_TOKEN}
+      MAIL_HOST: ${MAIL_HOST:-}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-noreply@localhost}
+    volumes:
+      - ./keys/private.pem:/run/secrets/private.pem:ro
+    depends_on:
+      schema-bootstrap: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8090; printf \"GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n\" >&3; read -r status <&3; [[ $$status == *\" 200 \"* ]]'"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 120s
+    ports:
+      - "${ATLAS_BIND:-0.0.0.0}:${ATLAS_MONOLITH_PORT:-8410}:8090"
+    networks: [edge, application, data]
+    logging: *logging
+
+  assessment:
+    build: ../assessment-service
+    command: ["sh", "/app/docker-entrypoint.sh"]
+    restart: unless-stopped
+    environment:
+      APP_ENV: prod
+      DEBUG: "false"
+      DATABASE_URL: postgresql+asyncpg://phase9_assessment:${ASSESSMENT_DB_PASSWORD:?Set ASSESSMENT_DB_PASSWORD}@postgres:5432/zango_assessment
+      JWT_PUBLIC_KEY_PATH: /run/secrets/public.pem
+      JWT_ISSUER: ${JWT_ISSUER:?Set JWT_ISSUER}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:?Set JWT_AUDIENCE}
+      INTERNAL_SERVICE_TOKEN: ${ASSESSMENT_SYNC_TOKEN:?Set ASSESSMENT_SYNC_TOKEN}
+      MONOLITH_BASE_URL: http://modular-monolith:8090
+      MOCK_PAYMENT_GATEWAY_ENABLED: "false"
+      EUREKA_ENABLED: "false"
+      DB_POOL_SIZE: "4"
+      DB_MAX_OVERFLOW: "2"
+    volumes:
+      - ./keys/public.pem:/run/secrets/public.pem:ro
+    depends_on:
+      postgres: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 180s
+    ports:
+      - "${ATLAS_BIND:-0.0.0.0}:${ATLAS_ASSESSMENT_PORT:-8411}:8000"
+    networks: [edge, application, data]
+    logging: *logging
+
+  frontend:
+    build: ../frontend
+    restart: unless-stopped
+    ports:
+      - "${ATLAS_BIND:-0.0.0.0}:${ATLAS_FRONTEND_PORT:-8412}:3000"
+    networks: [edge]
+    logging: *logging
+
+
+volumes:
+  server-postgres: {}
+networks:
+  edge: {}
+  application: {internal: true}
+  data: {internal: true}

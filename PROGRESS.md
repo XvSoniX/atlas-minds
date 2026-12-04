@@ -1,5 +1,14 @@
 # Progress — 2026-12-03
 
+## Update — 2026-12-04: server deployment preparation
+
+- Audited the active stack and found `docs/deployment.md` plus `deploy/env.server.example` still described the old Eureka/Gateway/Grafana architecture. Root Compose remains local-only with fixed development credentials and OTP.
+- Added `deploy/compose.server.yml` and `deploy/nginx.server.conf` for a separate server project with environment-supplied database passwords, mounted RSA/TLS keys, internal Java/FastAPI/PostgreSQL networks, and only Nginx ports 80/443 public. Changed `IsolatedSchemaBootstrap` to accept a configured expected cluster name; server uses `atlasminds_server`, while local development retains its existing default.
+- Replaced `deploy/env.server.example` with the actual required server values. Updated `docs/deployment.md`, root `.env.example`, `frontend/.env.example`, `assessment-service/.env.example`, and root README. The guide includes key/certificate setup, first admin role assignment, startup, health checks, backup, and limitations.
+- Checks: server Compose `config --quiet` passed; Java bootstrap compiled and focused Java test passed (3 tests); source `git diff --check` passed. No server launch was attempted because domain, certificate, and secrets are user-specific.
+- Current blockers for a public rollout: real SMS OTP sender absent, real payment gateway absent, seeded question bank pending review, and no migration of old production data. Server startup is suitable only for restricted infrastructure review until these are resolved. The prior admin-student E2E test file remains unrun because automatic approval review blocked its Docker execution due to a usage-limit error; it was not a finding that the test is unsafe.
+- Next steps: provision a Linux server/domain/TLS certificate; set real secrets in `deploy/.env.server`; run the documented Compose validation/start; check health. Implement SMS and payment integrations plus data migration and approve enough questions before public launch. Run the pending isolated admin-student E2E check when tool approval is available.
+
 ## Update — 2026-12-04: verified identity in profile
 
 - Replaced the profile's browser-only, shared `localStorage` identity draft with the authenticated `GET /api/v1/auth/role-applications` source. For every role application, the profile now shows name, national ID, mobile, mobile verification, status, and organization name if present. The primary approved role supplies the hero summary. Accounts with no application, including a bare admin account, clearly show that no phone/identity was registered instead of fabricating details.

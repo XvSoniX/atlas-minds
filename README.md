@@ -14,6 +14,8 @@ The Java API documentation is available at `https://localhost:18443/swagger-ui/i
 
 This Compose setup is **local development only**: it uses fixed test passwords and generated keys, publishes only loopback ports, and does not import the previous services' databases. It does not establish production migration, data compatibility, or Gateway behavior parity. Existing production containers and volumes are not managed by the new `zango-monolith-dev` project. Preserve and separately assess existing data before any cutover. Images need access to their base-image registries on a fresh machine; `docker compose up -d --build` rebuilds the images when registry access is available.
 
+For a separate server Compose, required environment values, and current public-launch blockers, see [docs/deployment.md](docs/deployment.md). Do not use this development Compose on a public server.
+
 ## Tests
 
 With Java 24 installed, run `./mvnw test`. For Assessment use `cd assessment-service && python -m pytest -q` after installing its requirements. For the frontend use Node 22, `cd frontend && npm ci && npm test && npm run build`.
