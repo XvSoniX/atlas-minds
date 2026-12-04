@@ -1,6 +1,7 @@
-from typing import Optional, List
+from typing import Optional, List, Dict, Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import flag_modified
 from app.infrastructure.persistence.models.report import AssessmentReportModel
 
 
@@ -44,3 +45,14 @@ class AssessmentReportRepository:
         )
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
+
+    async def update_report_payload(
+        self,
+        report: AssessmentReportModel,
+        payload: Dict[str, Any],
+    ) -> AssessmentReportModel:
+        """Persists an updated JSON payload for an existing report."""
+        report.report_payload = dict(payload)
+        flag_modified(report, "report_payload")
+        await self.session.flush()
+        return report

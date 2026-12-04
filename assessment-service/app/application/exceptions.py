@@ -148,6 +148,16 @@ class ReportNotFoundError(ApplicationError):
         self.identifier = identifier
 
 
+class ReportPendingReviewError(ApplicationError):
+    """Raised when a parent requests a report before clinician approval."""
+    def __init__(self, session_id: str):
+        super().__init__(
+            "کارنامه هنوز توسط مشاور بررسی و تأیید نهایی نشده است. پس از تأیید مشاور، نتیجه در همین بخش قابل مشاهده خواهد بود.",
+            code="REPORT_PENDING_CLINICAL_REVIEW",
+        )
+        self.session_id = session_id
+
+
 class SnapshotNotFoundError(ApplicationError):
     """Raised when a required ability snapshot cannot be found."""
     def __init__(self, session_id: str):

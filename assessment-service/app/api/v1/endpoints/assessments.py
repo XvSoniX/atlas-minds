@@ -41,6 +41,7 @@ from app.application.exceptions import (
     IdempotencyConflictError,
     NoEligibleQuestionsError,
     ReportNotFoundError,
+    ReportPendingReviewError,
     SnapshotNotFoundError,
 )
 from app.engine.exceptions import (
@@ -158,6 +159,11 @@ def translate_service_exception(e: Exception) -> HTTPException:
     """Translates domain/application exceptions into standard HTTP exceptions."""
     if isinstance(e, (SessionNotFoundError, ProfileNotFoundError, QuestionVersionNotFoundError, ReportNotFoundError, SnapshotNotFoundError)):
         return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    elif isinstance(e, ReportPendingReviewError):
+        return HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"detail": str(e), "code": e.code},
+        )
     elif isinstance(e, SessionAccessForbiddenError):
         return HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e))
     elif isinstance(e, (
@@ -446,6 +452,39 @@ CLINICAL_REPORT_ROLES = [
     "COUNSELOR",
     "CLINIC_MANAGER",
 ]
+
+
+class ApproveReportApiRequest(BaseModel):
+    """Optional clinician review payload when approving a report for parents."""
+    clinician_notes: Optional[str] = Field(default=None, max_length=2000)
+
+
+@router.post(
+    "/{assessment_id}/clinical-report/approve",
+    status_code=status.HTTP_200_OK,
+    response_model=AssessmentReportDTO,
+    summary="Approve report for parent release",
+    description="Marks the rule-based report as approved by a clinical reviewer so parents can view it.",
+)
+async def approve_clinical_assessment_report(
+    assessment_id: str,
+    body: Optional[ApproveReportApiRequest] = None,
+    user: AuthenticatedUser = Depends(require_any_role(CLINICAL_REPORT_ROLES)),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme),
+    db: AsyncSession = Depends(get_db_session),
+) -> AssessmentReportDTO:
+    await require_current_clinical_role(user, credentials)
+    orchestrator = AssessmentWorkflowOrchestrator(db)
+    try:
+        return await orchestrator.approve_clinical_report(
+            session_id=assessment_id,
+            reviewer_id=user.user_id,
+            clinician_notes=body.clinician_notes if body else None,
+        )
+    except Exception as e:
+        from app.infrastructure.logging.logger import logger
+        logger.error(f"Error in approve_clinical_assessment_report: {e}", exc_info=True)
+        raise translate_service_exception(e)
 
 
 @router.get(

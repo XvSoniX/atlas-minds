@@ -34,6 +34,7 @@ from app.application.exceptions import (
     SessionAccessForbiddenError,
     SessionNotActiveError,
     ProfileNotFoundError,
+    ReportPendingReviewError,
 )
 
 
@@ -253,8 +254,12 @@ class AssessmentWorkflowOrchestrator:
     async def get_assessment_report(self, session_id: str, student_id: str) -> AssessmentReportDTO:
         """
         Generates or retrieves final diagnostic report anchored to the final snapshot (TASK-031).
+        Parents may only access the report after clinician approval, and never receive technical_audit.
         """
-        return await self.report_service.get_or_generate_report(session_id, student_id)
+        report = await self.report_service.get_or_generate_report(session_id, student_id)
+        if report.clinician_review_status not in ("APPROVED", "SIGNED_BY_CLINICIAN"):
+            raise ReportPendingReviewError(session_id)
+        return report.model_copy(update={"technical_audit": None})
 
     async def get_clinical_assessment_report(self, session_id: str) -> AssessmentReportDTO:
         """
@@ -264,6 +269,19 @@ class AssessmentWorkflowOrchestrator:
         if not session:
             raise SessionNotFoundError(session_id)
         return await self.report_service.get_or_generate_report(session_id, session.student_id)
+
+    async def approve_clinical_report(
+        self,
+        session_id: str,
+        reviewer_id: str,
+        clinician_notes: Optional[str] = None,
+    ) -> AssessmentReportDTO:
+        """Approves a completed session's report for parent release."""
+        return await self.report_service.approve_report(
+            session_id=session_id,
+            reviewer_id=reviewer_id,
+            clinician_notes=clinician_notes,
+        )
 
     async def get_ability_history(
         self,

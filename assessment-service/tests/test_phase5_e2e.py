@@ -242,12 +242,17 @@ async def test_registration_payment_assessment_report_and_transfer():
         else:
             pytest.fail("assessment did not finish after 100 answers")
         await school_status("COMPLETED")
-        report1 = await call("GET", assessment_base, f"/{session}/report", parent1)
-        assert report1 == await call("GET", assessment_base, f"/{session}/report", parent2)
+        await call("GET", assessment_base, f"/{session}/report", parent1, 403)
         await call("GET", assessment_base, f"/{session}/report", manager1, 403)
         groups = await call("GET", assessment_base, "/clinical/reports/grouped", counselor)
         assert any(group["school_name"] == school_name and any(item["session_id"] == session for item in group["reports"]) for group in groups)
         await call("GET", assessment_base, f"/{session}/clinical-report", counselor)
+        await call("POST", assessment_base, f"/{session}/clinical-report/approve", parent1, 403)
+        approved = await call("POST", assessment_base, f"/{session}/clinical-report/approve", counselor)
+        assert approved["clinician_review_status"] == "APPROVED"
+        report1 = await call("GET", assessment_base, f"/{session}/report", parent1)
+        assert report1 == await call("GET", assessment_base, f"/{session}/report", parent2)
+        assert report1["technical_audit"] is None
         await call("POST", auth_base, f"/children/{student_id}/transfers", parent1, 400, json={"destinationSchoolId": str(uuid4())})
         transfer = await call("POST", auth_base, f"/children/{student_id}/transfers", parent1, json={"destinationSchoolId": school2})
         decision = f"/school-transfers/{transfer['id']}/decision"

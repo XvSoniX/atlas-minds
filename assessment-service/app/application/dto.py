@@ -259,6 +259,9 @@ class AssessmentReportDTO(BaseModel):
     report_version: str
     report_mode: str = "RULE_BASED_ANALYTICAL"
     clinician_review_status: str = "PENDING_REVIEW"
+    reviewed_by: Optional[str] = None
+    reviewed_at: Optional[datetime] = None
+    clinician_notes: Optional[str] = None
     quality_status: str = "INTERPRETABLE"
     quality_reasons: List[str] = Field(default_factory=list)
     ability_overview: List[DimensionOverviewDTO]

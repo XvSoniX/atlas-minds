@@ -138,12 +138,20 @@ def create_app() -> FastAPI:
             503: "SERVICE_UNAVAILABLE"
         }
         error_code = error_code_map.get(status_code, "ERROR")
+        detail_value = exc.detail
+        if isinstance(detail_value, dict):
+            error_code = str(detail_value.get("code") or error_code)
+            detail_text = str(detail_value.get("detail") or detail_value.get("message") or "HTTP Error")
+        elif isinstance(detail_value, str):
+            detail_text = detail_value
+        else:
+            detail_text = str(detail_value)
 
         problem = {
             "type": f"https://api.zango.ir/problems/{error_code.lower().replace('_', '-')}",
-            "title": exc.detail if isinstance(exc.detail, str) else "HTTP Error",
+            "title": detail_text if detail_text else "HTTP Error",
             "status": status_code,
-            "detail": exc.detail if isinstance(exc.detail, str) else str(exc.detail),
+            "detail": detail_text,
             "instance": request.url.path,
             "isSuccess": False,
             "errorCode": error_code,
