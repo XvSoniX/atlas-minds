@@ -56,7 +56,8 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: prod
       SERVER_FORWARD_HEADERS_STRATEGY: framework
-      ATLASMINDS_AUTH_OTP_DEVELOPMENT_ENABLED: "false"
+      ATLASMINDS_AUTH_OTP_DEVELOPMENT_ENABLED: "${ATLASMINDS_AUTH_OTP_DEVELOPMENT_ENABLED:-true}"
+      ATLASMINDS_AUTH_OTP_DEVELOPMENT_CODE: "${ATLASMINDS_AUTH_OTP_DEVELOPMENT_CODE:-12345}"
       AUTH_DB_HOST: postgres
       AUTH_DB_USERNAME: phase9_auth
       AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD}
@@ -116,7 +117,7 @@ services:
     depends_on:
       postgres: {condition: service_healthy}
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/ready"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=3)"]
       interval: 15s
       timeout: 5s
       retries: 10

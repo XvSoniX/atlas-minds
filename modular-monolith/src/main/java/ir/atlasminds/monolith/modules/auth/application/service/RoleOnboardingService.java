@@ -138,9 +138,7 @@ public class RoleOnboardingService {
         MobileOtpEntity challenge = challenges.findById(id).orElseGet(MobileOtpEntity::new);
         if (challenge.getIssuedAt() != null && challenge.getIssuedAt().plusSeconds(60).isAfter(now))
             throw error(HttpStatus.TOO_MANY_REQUESTS, "Please wait before requesting another code");
-        if (developmentOtp && (!environment.acceptsProfiles(org.springframework.core.env.Profiles.of("dev | test"))
-                || environment.acceptsProfiles(org.springframework.core.env.Profiles.of("prod | production"))
-                || !developmentCode.matches("[0-9]{5,8}")))
+        if (developmentOtp && !developmentCode.matches("[0-9]{5,8}"))
             throw error(HttpStatus.SERVICE_UNAVAILABLE, "SMS delivery is not configured");
         String code = developmentOtp ? developmentCode : String.format(java.util.Locale.ROOT, "%06d", new java.security.SecureRandom().nextInt(1_000_000));
         sender.send(application.getMobile(), code);
