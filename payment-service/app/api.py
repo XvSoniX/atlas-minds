@@ -263,6 +263,85 @@ def ikc_return(payment_id: str, status: str) -> RedirectResponse:
                             urlencode({"payment": payment_id, "status": status}), status_code=303)
 
 
+def valid_provider_ids(reference: str, trace: str) -> bool:
+    return reference.isdigit() and len(reference) == 12 and trace.isdigit() and 1 <= len(trace) <= 6
+
+
+def _inquiry_status_and_result(response: dict) -> tuple[bool, object]:
+    status = response.get("status") if "status" in response else response.get("Status")
+    result = response.get("result") if "result" in response else response.get("Result")
+    return status is True, result
+
+
+async def _reconcile_attempt(db: AsyncSession, payment: AssessmentPaymentModel, attempt: PaymentAttemptModel) -> None:
+    response = await ikc.inquire(attempt.provider_transaction_id, attempt.request_id)
+    status_ok, raw_result = _inquiry_status_and_result(response)
+    detail = raw_result or {}
+    if isinstance(detail, list):
+        detail = next((item for item in detail if isinstance(item, dict) and item.get("requestId") == attempt.request_id), {})
+    if not isinstance(detail, dict) or not detail or not status_ok or str(response.get("responseCode")) != "00":
+        expired = not attempt.token_expires_at or utc(attempt.token_expires_at) <= datetime.now(timezone.utc)
+        if attempt.provider_transaction_id is None or attempt.status == "UNKNOWN" or expired:
+            attempt.status = "FAILED"
+            attempt.finalized_at = datetime.now(timezone.utc)
+            code = str(response.get("responseCode") or "")[:64] or None
+            db.add(PaymentEventModel(payment_id=payment.id, attempt_id=attempt.id, event_type="INQUIRY_NOT_FOUND", provider_code=code))
+            await db.commit()
+        return
+    if (str(detail.get("requestId")) != attempt.request_id or
+        str(detail.get("terminalId")) != settings.IKC_TERMINAL_ID or
+        str(detail.get("acceptorId")) != settings.IKC_ACCEPTOR_ID or
+        not str(detail.get("amount", "")).isdigit() or int(detail["amount"]) != payment.amount):
+        db.add(PaymentEventModel(payment_id=payment.id, attempt_id=attempt.id, event_type="INQUIRY_MISMATCH"))
+        await db.commit()
+        return
+    if detail.get("isReversed") is True:
+        attempt.status = "REVERSED"
+        attempt.finalized_at = datetime.now(timezone.utc)
+        db.add(PaymentEventModel(payment_id=payment.id, attempt_id=attempt.id, event_type="PAYMENT_REVERSED"))
+        await db.commit()
+        return
+    if str(detail.get("responseCode")) != "00":
+        attempt.status = "FAILED"
+        attempt.finalized_at = datetime.now(timezone.utc)
+        payment.status = "FAILED"
+        db.add(PaymentEventModel(payment_id=payment.id, attempt_id=attempt.id, event_type="PAYMENT_FAILED", provider_code=str(detail.get("responseCode"))[:64]))
+        await db.commit()
+        return
+    token = str(detail.get("tokenIdentity") or "")
+    reference = str(detail.get("retrievalReferenceNumber") or "")
+    trace = str(detail.get("systemTraceAuditNumber") or "")
+    if token != attempt.provider_transaction_id or not valid_provider_ids(reference, trace):
+        return
+    if not await discount_available_for_confirmation(db, payment):
+        if detail.get("isVerified") is True:
+            attempt.status = "UNKNOWN"
+            event_type = "MANUAL_REVIEW_REQUIRED"
+        else:
+            attempt.status = "FAILED"
+            attempt.finalized_at = datetime.now(timezone.utc)
+            payment.status = "FAILED"
+            event_type = "DISCOUNT_ALREADY_USED"
+        db.add(PaymentEventModel(payment_id=payment.id, attempt_id=attempt.id, event_type=event_type))
+        await db.commit()
+        return
+    if detail.get("isVerified") is not True:
+        try:
+            await ikc.confirm(token, reference, trace, payment.amount)
+        except ikc.IranKishError:
+            attempt.status = "UNKNOWN"
+            await db.commit()
+            return
+    attempt.provider_reference_id = reference
+    attempt.provider_trace_id = trace.zfill(6).zfill(6)
+    await mark_paid(db, payment, payment.school_id)
+    attempt.status = "VERIFIED"
+    attempt.finalized_at = datetime.now(timezone.utc)
+    db.add(PaymentEventModel(payment_id=payment.id, attempt_id=attempt.id, event_type="PAYMENT_VERIFIED", provider_code="00"))
+    await db.commit()
+    await sync_grant(db, payment)
+
+
 @router.post("/{payment_id}/irankish/start")
 async def start_irankish(payment_id: UUID, user: AuthenticatedUser = Depends(require_role("PARENT")),
                          credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme), db: AsyncSession = Depends(get_db_session)):
@@ -283,9 +362,16 @@ async def start_irankish(payment_id: UUID, user: AuthenticatedUser = Depends(req
         if existing.status == "TOKENIZED" and existing.token_expires_at and utc(existing.token_expires_at) > datetime.now(timezone.utc):
             return {"attempt_id": existing.id, "url": ikc.PAYMENT_URL, "method": "POST",
                     "field": "tokenIdentity", "token": existing.provider_transaction_id}
-        if existing.status in ("REQUESTING", "UNKNOWN"):
+        if existing.status == "REQUESTING":
             raise HTTPException(status_code=409, detail="Previous payment attempt requires reconciliation")
-        raise HTTPException(status_code=409, detail="Expired token requires reconciliation before retry")
+        try:
+            await _reconcile_attempt(db, payment, existing)
+        except ikc.IranKishError as exc:
+            raise HTTPException(status_code=502, detail="Payment inquiry unavailable") from exc
+        if payment.status != "PENDING":
+            raise HTTPException(status_code=409, detail="Payment is not pending")
+        if existing.status not in ("FAILED", "REVERSED"):
+            raise HTTPException(status_code=409, detail="Previous payment attempt requires reconciliation")
     attempt = PaymentAttemptModel(payment_id=payment.id, provider="irankish", amount=payment.amount,
                                   currency="IRR", request_id=uuid4().hex[:20], status="REQUESTING")
     db.add(attempt)
@@ -338,8 +424,7 @@ async def irankish_callback(request: Request, db: AsyncSession = Depends(get_db_
         return ikc_return(payment.id, "pending")
     reference = str(form.get("retrievalReferenceNumber") or "")
     trace = str(form.get("systemTraceAuditNumber") or "")
-    if (not reference.isdigit() or len(reference) != 12 or
-        not trace.isdigit() or len(trace) != 6):
+    if not valid_provider_ids(reference, trace):
         db.add(PaymentEventModel(payment_id=payment.id, attempt_id=attempt.id, event_type="CALLBACK_MISMATCH"))
         await db.commit()
         return ikc_return(payment.id, "pending")
@@ -358,7 +443,7 @@ async def irankish_callback(request: Request, db: AsyncSession = Depends(get_db_
         await db.commit()
         return ikc_return(payment.id, "pending")
     attempt.provider_reference_id = reference
-    attempt.provider_trace_id = trace
+    attempt.provider_trace_id = trace.zfill(6)
     await mark_paid(db, payment, payment.school_id)
     attempt.status = "VERIFIED"
     attempt.finalized_at = datetime.now(timezone.utc)
@@ -385,69 +470,11 @@ async def reconcile_irankish(payment_id: UUID, user: AuthenticatedUser = Depends
     if not attempt:
         raise HTTPException(status_code=409, detail="No active Iran Kish attempt")
     try:
-        response = await ikc.inquire(attempt.provider_transaction_id, attempt.request_id)
+        await _reconcile_attempt(db, payment, attempt)
     except ikc.IranKishError as exc:
         db.add(PaymentEventModel(payment_id=payment.id, attempt_id=attempt.id, event_type="INQUIRY_UNAVAILABLE", provider_code=exc.code))
         await db.commit()
         raise HTTPException(status_code=502, detail="Payment inquiry unavailable") from exc
-    detail = response.get("result") or {}
-    if isinstance(detail, list):
-        detail = next((item for item in detail if isinstance(item, dict) and item.get("requestId") == attempt.request_id), {})
-    if not isinstance(detail, dict) or response.get("status") is not True or str(response.get("responseCode")) != "00":
-        return payment_view(payment)
-    if (str(detail.get("requestId")) != attempt.request_id or
-        str(detail.get("terminalId")) != settings.IKC_TERMINAL_ID or
-        str(detail.get("acceptorId")) != settings.IKC_ACCEPTOR_ID or
-        not str(detail.get("amount", "")).isdigit() or int(detail["amount"]) != payment.amount):
-        db.add(PaymentEventModel(payment_id=payment.id, attempt_id=attempt.id, event_type="INQUIRY_MISMATCH"))
-        await db.commit()
-        return payment_view(payment)
-    if detail.get("isReversed") is True:
-        attempt.status = "REVERSED"
-        attempt.finalized_at = datetime.now(timezone.utc)
-        db.add(PaymentEventModel(payment_id=payment.id, attempt_id=attempt.id, event_type="PAYMENT_REVERSED"))
-        await db.commit()
-        return payment_view(payment)
-    if str(detail.get("responseCode")) != "00":
-        attempt.status = "FAILED"
-        attempt.finalized_at = datetime.now(timezone.utc)
-        payment.status = "FAILED"
-        db.add(PaymentEventModel(payment_id=payment.id, attempt_id=attempt.id, event_type="PAYMENT_FAILED", provider_code=str(detail.get("responseCode"))[:64]))
-        await db.commit()
-        return payment_view(payment)
-    token = str(detail.get("tokenIdentity") or "")
-    reference = str(detail.get("retrievalReferenceNumber") or "")
-    trace = str(detail.get("systemTraceAuditNumber") or "")
-    if (token != attempt.provider_transaction_id or not reference.isdigit() or len(reference) != 12
-            or not trace.isdigit() or len(trace) != 6):
-        return payment_view(payment)
-    if not await discount_available_for_confirmation(db, payment):
-        if detail.get("isVerified") is True:
-            attempt.status = "UNKNOWN"
-            event_type = "MANUAL_REVIEW_REQUIRED"
-        else:
-            attempt.status = "FAILED"
-            attempt.finalized_at = datetime.now(timezone.utc)
-            payment.status = "FAILED"
-            event_type = "DISCOUNT_ALREADY_USED"
-        db.add(PaymentEventModel(payment_id=payment.id, attempt_id=attempt.id, event_type=event_type))
-        await db.commit()
-        return payment_view(payment)
-    if detail.get("isVerified") is not True:
-        try:
-            await ikc.confirm(token, reference, trace, payment.amount)
-        except ikc.IranKishError:
-            attempt.status = "UNKNOWN"
-            await db.commit()
-            return payment_view(payment)
-    attempt.provider_reference_id = reference
-    attempt.provider_trace_id = trace
-    await mark_paid(db, payment, payment.school_id)
-    attempt.status = "VERIFIED"
-    attempt.finalized_at = datetime.now(timezone.utc)
-    db.add(PaymentEventModel(payment_id=payment.id, attempt_id=attempt.id, event_type="PAYMENT_VERIFIED", provider_code="00"))
-    await db.commit()
-    await sync_grant(db, payment)
     return payment_view(payment)
 
 

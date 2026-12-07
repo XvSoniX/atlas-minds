@@ -100,13 +100,13 @@ async def confirm(token: str, reference: str, trace: str, amount: int) -> None:
     result = await _post("/api/v3/confirmation/purchase", {
         "terminalId": settings.IKC_TERMINAL_ID,
         "retrievalReferenceNumber": reference,
-        "systemTraceAuditNumber": trace,
+        "systemTraceAuditNumber": trace.zfill(6),
         "tokenIdentity": token,
     })
     detail = result.get("result") or {}
     if result.get("status") is not True or str(result.get("responseCode")) != "00" or str(detail.get("responseCode")) != "00":
         raise IranKishError(str(result.get("responseCode") or "CONFIRMATION_FAILED"))
-    if str(detail.get("retrievalReferenceNumber")) != reference or str(detail.get("systemTraceAuditNumber")) != trace or not str(detail.get("amount", "")).isdigit() or int(detail["amount"]) != amount:
+    if str(detail.get("retrievalReferenceNumber")) != reference or str(detail.get("systemTraceAuditNumber") or "").zfill(6) != trace.zfill(6) or not str(detail.get("amount", "")).isdigit() or int(detail["amount"]) != amount:
         raise IranKishError("CONFIRMATION_MISMATCH")
 
 

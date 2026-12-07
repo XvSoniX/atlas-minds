@@ -60,3 +60,19 @@ async def test_confirmation_rejects_mismatched_amount(monkeypatch):
     monkeypatch.setattr(ikc, "_post", fake_post)
     with pytest.raises(ikc.IranKishError, match="CONFIRMATION_MISMATCH"):
         await ikc.confirm("TOKEN", "123456789012", "123456", 1000)
+
+
+@pytest.mark.asyncio
+async def test_confirmation_normalizes_short_trace(monkeypatch):
+    monkeypatch.setattr(settings, "IKC_TERMINAL_ID", "02000001")
+    sent = []
+
+    async def fake_post(path, payload):
+        sent.append(payload)
+        return {"status": True, "responseCode": "00", "result": {
+            "responseCode": "00", "retrievalReferenceNumber": "123456789012",
+            "systemTraceAuditNumber": "088710", "amount": "1000"}}
+
+    monkeypatch.setattr(ikc, "_post", fake_post)
+    await ikc.confirm("TOKEN", "123456789012", "88710", 1000)
+    assert sent[0]["systemTraceAuditNumber"] == "088710"
