@@ -197,6 +197,11 @@ public class RoleOnboardingService {
         return applications.findByStatusOrderByUpdatedAtAsc(RoleRequestStatus.PENDING).stream().filter(application -> application.getRequestedRole() != BusinessRole.COUNSELOR).map(this::view).toList();
     }
 
+    @Transactional(readOnly = true)
+    public List<View> all() {
+        return applications.findAll().stream().map(this::view).toList();
+    }
+
     @Transactional
     public View requestCounselorClinic(UUID userId, UUID applicationId) {
         RoleApplicationEntity application = ownedLocked(userId, applicationId);
@@ -242,25 +247,50 @@ public class RoleOnboardingService {
     @Transactional
     public View review(UUID reviewerId, UUID id, RoleRequestStatus decision, String note) {
         RoleApplicationEntity application = applications.findLocked(id).orElseThrow(() -> error(HttpStatus.NOT_FOUND, "Application not found"));
-        if (application.getStatus() != RoleRequestStatus.PENDING) throw error(HttpStatus.CONFLICT, "Application is not pending");
         if (decision != RoleRequestStatus.APPROVED && decision != RoleRequestStatus.REJECTED && decision != RoleRequestStatus.CHANGES_REQUESTED)
             throw error(HttpStatus.BAD_REQUEST, "Invalid decision");
         if (decision != RoleRequestStatus.APPROVED && blank(note)) throw error(HttpStatus.BAD_REQUEST, "Review reason is required");
+        var role = roles.findByName(application.getRequestedRole().authority()).orElseThrow(() -> error(HttpStatus.SERVICE_UNAVAILABLE, "Role migration is required"));
+        var key = new ir.atlasminds.monolith.modules.auth.persistence.entity.UserRoleId(application.getUserId(), role.getId());
         if (decision == RoleRequestStatus.APPROVED) {
             if (application.getRequestedRole() == BusinessRole.COUNSELOR) {
                 CounselorInvitationEntity invitation = requireInvitation(application);
                 if (invitation != null) invitation.setClaimedBy(application.getUserId());
             }
             var user = users.findById(application.getUserId()).orElseThrow(() -> error(HttpStatus.NOT_FOUND, "Account not found"));
-            var role = roles.findByName(application.getRequestedRole().authority()).orElseThrow(() -> error(HttpStatus.SERVICE_UNAVAILABLE, "Role migration is required"));
-            var key = new ir.atlasminds.monolith.modules.auth.persistence.entity.UserRoleId(user.getId(), role.getId());
             if (!userRoles.existsById(key)) userRoles.save(UserRoleEntity.create(user, role, Instant.now()));
+        } else {
+            if (userRoles.existsById(key)) userRoles.deleteById(key);
         }
         application.setStatus(decision);
         application.setReviewNote(clean(note, 1000));
         application.setReviewerId(reviewerId);
         application.setUpdatedAt(Instant.now());
         return view(application);
+    }
+
+    @Transactional
+    public View adminUpdate(UUID id, Draft draft) {
+        RoleApplicationEntity application = applications.findLocked(id).orElseThrow(() -> error(HttpStatus.NOT_FOUND, "Application not found"));
+        application.setFirstName(clean(draft.firstName(), 100));
+        application.setLastName(clean(draft.lastName(), 100));
+        application.setNationalId(clean(draft.nationalId(), 10));
+        application.setMobile(clean(draft.mobile(), 11));
+        application.setOrganizationName(clean(draft.organizationName(), 255));
+        application.setUpdatedAt(Instant.now());
+        return view(application);
+    }
+
+    @Transactional
+    public void adminDelete(UUID id) {
+        RoleApplicationEntity application = applications.findLocked(id).orElseThrow(() -> error(HttpStatus.NOT_FOUND, "Application not found"));
+        var role = roles.findByName(application.getRequestedRole().authority()).orElse(null);
+        if (role != null) {
+            var key = new ir.atlasminds.monolith.modules.auth.persistence.entity.UserRoleId(application.getUserId(), role.getId());
+            if (userRoles.existsById(key)) userRoles.deleteById(key);
+        }
+        challenges.deleteById(application.getId());
+        applications.delete(application);
     }
 
     private RoleApplicationEntity ownedLocked(UUID userId, UUID id) {

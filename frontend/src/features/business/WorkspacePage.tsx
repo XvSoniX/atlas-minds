@@ -242,9 +242,27 @@ interface DiscountRow {
   active: boolean
 }
 
+interface AdminStudentRow {
+  id: string
+  schoolId: string | null
+  schoolName: string | null
+  firstName: string
+  lastName: string
+  nationalId: string
+  parentMobileOne: string
+  parentMobileTwo: string | null
+  active: boolean
+}
+
 export function AdminPanel({ busy, run }: { busy: boolean; run: Run }) {
   const [applications, setApplications] = useState<Application[]>([])
   const [organizations, setOrganizations] = useState<Organization[]>([])
+  const [students, setStudents] = useState<AdminStudentRow[]>([])
+  const [roleFilter, setRoleFilter] = useState<'ALL' | 'PENDING' | 'APPROVED' | 'OTHER'>('ALL')
+  const [orgFilter, setOrgFilter] = useState<'ALL' | 'PENDING' | 'APPROVED' | 'OTHER'>('ALL')
+  const [editingRole, setEditingRole] = useState<{ id: string; firstName: string; lastName: string; nationalId: string; mobile: string; organizationName: string } | null>(null)
+  const [editingOrg, setEditingOrg] = useState<{ id: string; name: string; centerType: string; licenseNumber: string; licenseIssuer: string; licenseExpiresOn: string; address: string; telephone: string } | null>(null)
+  const [editingStudent, setEditingStudent] = useState<{ id: string; firstName: string; lastName: string; nationalId: string; parentMobileOne: string; parentMobileTwo: string } | null>(null)
   const [price, setPrice] = useState('')
   const emptyDiscount = { code: '', title: '', scope: 'SCHOOL' as DiscountScope, school_id: '', target_national_id: '', target_mobile: '', max_uses: '', percent: '', expires_jalali: '', expires_time: '23:59', active: true }
   const [discount, setDiscount] = useState(emptyDiscount)
@@ -253,10 +271,15 @@ export function AdminPanel({ busy, run }: { busy: boolean; run: Run }) {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const load = useCallback(async () => {
-    const [roles, orgs] = await Promise.allSettled([request<Application[]>('auth/admin/role-applications'), request<Organization[]>('auth/admin/organization-applications/all')])
+    const [roles, orgs, studs] = await Promise.allSettled([
+      request<Application[]>('auth/admin/role-applications/all'),
+      request<Organization[]>('auth/admin/organization-applications/all'),
+      request<AdminStudentRow[]>('auth/admin/students'),
+    ])
     if (roles.status === 'fulfilled') setApplications(roles.value)
     if (orgs.status === 'fulfilled') setOrganizations(orgs.value)
-    if (roles.status === 'rejected' || orgs.status === 'rejected') throw new Error('دریافت بخشی از درخواست‌ها ناموفق بود؛ صفحه را دوباره بارگذاری کنید.')
+    if (studs.status === 'fulfilled') setStudents(studs.value)
+    if (roles.status === 'rejected' || orgs.status === 'rejected' || studs.status === 'rejected') throw new Error('دریافت بخشی از اطلاعات مدیریت ناموفق بود؛ صفحه را دوباره بارگذاری کنید.')
   }, [])
   useEffect(() => { load().catch((reason: Error) => setError(reason.message)).finally(() => setLoading(false)) }, [load])
   const loadDiscounts = useCallback(async () => { setDiscounts(await request<typeof discounts>('assessments/payments/admin/discounts')) }, [])
@@ -276,8 +299,80 @@ export function AdminPanel({ busy, run }: { busy: boolean; run: Run }) {
     const link = document.createElement('a'); link.href = url; link.target = '_blank'; link.rel = 'noopener'; link.click()
     window.setTimeout(() => URL.revokeObjectURL(url), 60000)
   })
-  return <><Card title="بررسی درخواست نقش">{error && <div className="profile-feedback error" role="alert">{error}</div>}{loading && <p>در حال دریافت درخواست‌ها…</p>}{!loading && !error && !applications.length && <p>درخواستی در انتظار بررسی نیست.</p>}{applications.map((item) => <div className="business-entry" key={item.id}><span>{item.firstName} {item.lastName} · {roleNames[item.role]} · {item.nationalId} · {item.mobile}{item.organizationName && ` · ${item.organizationName}`}</span>{item.hasDocument && <Action disabled={busy} onClick={() => showDocument(`auth/admin/role-applications/${item.id}/document`)}>مشاهده مدرک</Action>}<Action disabled={busy} onClick={() => review(`auth/admin/role-applications/${item.id}/review`, 'APPROVED')}>تأیید</Action><Action disabled={busy} onClick={() => review(`auth/admin/role-applications/${item.id}/review`, 'CHANGES_REQUESTED')}>نیازمند اصلاح</Action><Action disabled={busy} onClick={() => review(`auth/admin/role-applications/${item.id}/review`, 'REJECTED')}>رد</Action></div>)}</Card>
-    <Card title="بررسی مدارس و کلینیک‌ها">{!loading && !error && !organizations.some((item) => item.status === 'PENDING') && <p>درخواست سازمانی در انتظار بررسی نیست.</p>}{organizations.filter((item) => item.status === 'PENDING').map((item) => <div className="business-entry" key={item.id}><span>{item.name} · {item.kind === 'SCHOOL' ? 'مدرسه' : 'کلینیک'}{item.centerType && ` · ${item.centerType}`}{item.licenseNumber && ` · شماره مجوز: ${item.licenseNumber}`}{item.licenseIssuer && ` · مرجع صدور: ${item.licenseIssuer}`}{item.licenseExpiresOn && ` · اعتبار: ${item.licenseExpiresOn}`} · {item.address} · {item.telephone}</span>{item.hasDocument && <Action disabled={busy} onClick={() => showDocument(`auth/admin/organization-applications/${item.id}/document`)}>مشاهده مدرک</Action>}<Action disabled={busy} onClick={() => review(`auth/admin/organization-applications/${item.id}/review`, 'APPROVED')}>تأیید</Action><Action disabled={busy} onClick={() => review(`auth/admin/organization-applications/${item.id}/review`, 'CHANGES_REQUESTED')}>نیازمند اصلاح</Action><Action disabled={busy} onClick={() => review(`auth/admin/organization-applications/${item.id}/review`, 'REJECTED')}>رد</Action></div>)}</Card>
+  const matchesFilter = (status: string, f: 'ALL' | 'PENDING' | 'APPROVED' | 'OTHER') =>
+    f === 'ALL' ? true : f === 'PENDING' ? status === 'PENDING' : f === 'APPROVED' ? status === 'APPROVED' : (status !== 'PENDING' && status !== 'APPROVED')
+  const visibleRoles = applications.filter((item) => matchesFilter(item.status, roleFilter))
+  const visibleOrgs = organizations.filter((item) => matchesFilter(item.status, orgFilter))
+  return <><Card title="مدیریت افراد و نقش‌ها (مشاوران، مدیران، والدین)">
+      {error && <div className="profile-feedback error" role="alert">{error}</div>}
+      <div className="business-tags">
+        <button type="button" className={roleFilter === 'ALL' ? 'selected' : ''} onClick={() => setRoleFilter('ALL')}>همه ({applications.length})</button>
+        <button type="button" className={roleFilter === 'PENDING' ? 'selected' : ''} onClick={() => setRoleFilter('PENDING')}>در انتظار ({applications.filter((i) => i.status === 'PENDING').length})</button>
+        <button type="button" className={roleFilter === 'APPROVED' ? 'selected' : ''} onClick={() => setRoleFilter('APPROVED')}>تأیید شده ({applications.filter((i) => i.status === 'APPROVED').length})</button>
+        <button type="button" className={roleFilter === 'OTHER' ? 'selected' : ''} onClick={() => setRoleFilter('OTHER')}>سایر ({applications.filter((i) => i.status !== 'PENDING' && i.status !== 'APPROVED').length})</button>
+      </div>
+      {loading && <p>در حال دریافت فهرست افراد…</p>}
+      {!loading && !visibleRoles.length && <p>موردی در این فیلتر ثبت نشده است.</p>}
+      {editingRole && <form className="business-form" onSubmit={(e) => { e.preventDefault(); adminRun(async () => { await request(`auth/admin/role-applications/${editingRole.id}`, 'PUT', editingRole); setEditingRole(null) }, 'مشخصات فرد ویرایش شد.') }}><div className="business-grid">
+        <Field label="نام" value={editingRole.firstName} onChange={(firstName) => setEditingRole({ ...editingRole, firstName })} />
+        <Field label="نام خانوادگی" value={editingRole.lastName} onChange={(lastName) => setEditingRole({ ...editingRole, lastName })} />
+        <Field label="کد ملی" value={editingRole.nationalId} onChange={(nationalId) => setEditingRole({ ...editingRole, nationalId })} />
+        <Field label="موبایل" value={editingRole.mobile} onChange={(mobile) => setEditingRole({ ...editingRole, mobile })} />
+        <Field label="نام مرکز/سازمان" value={editingRole.organizationName} onChange={(organizationName) => setEditingRole({ ...editingRole, organizationName })} />
+      </div><div className="business-entry"><button className="business-button" disabled={busy}>ذخیره ویرایش فرد</button><Action disabled={busy} onClick={() => setEditingRole(null)}>انصراف</Action></div></form>}
+      {visibleRoles.map((item) => <div className="business-entry" key={item.id}>
+        <span>{item.firstName || '—'} {item.lastName || ''} · {roleNames[item.role]} · <strong>{label(item.status)}</strong> · {item.nationalId || 'بدون کد ملی'} · {item.mobile || 'بدون موبایل'}{item.organizationName && ` · ${item.organizationName}`}{item.reviewNote && ` · توضیح: ${item.reviewNote}`}</span>
+        {item.hasDocument && <Action disabled={busy} onClick={() => showDocument(`auth/admin/role-applications/${item.id}/document`)}>مشاهده مدرک</Action>}
+        {item.status !== 'APPROVED' && <Action disabled={busy} onClick={() => review(`auth/admin/role-applications/${item.id}/review`, 'APPROVED')}>تأیید</Action>}
+        <Action disabled={busy} onClick={() => review(`auth/admin/role-applications/${item.id}/review`, 'CHANGES_REQUESTED')}>نیازمند اصلاح</Action>
+        {item.status !== 'REJECTED' && <Action disabled={busy} onClick={() => review(`auth/admin/role-applications/${item.id}/review`, 'REJECTED')}>رد</Action>}
+        <Action disabled={busy} onClick={() => setEditingRole({ id: item.id, firstName: item.firstName || '', lastName: item.lastName || '', nationalId: item.nationalId || '', mobile: item.mobile || '', organizationName: item.organizationName || '' })}>ویرایش</Action>
+        <Action disabled={busy} onClick={() => { if (window.confirm('این پرونده و نقش مرتبط به صورت کامل حذف شود؟')) adminRun(() => request(`auth/admin/role-applications/${item.id}`, 'DELETE'), 'حذف شد.') }}>حذف</Action>
+      </div>)}
+    </Card>
+    <Card title="مدیریت مراکز (مدارس و کلینیک‌ها)">
+      <div className="business-tags">
+        <button type="button" className={orgFilter === 'ALL' ? 'selected' : ''} onClick={() => setOrgFilter('ALL')}>همه ({organizations.length})</button>
+        <button type="button" className={orgFilter === 'PENDING' ? 'selected' : ''} onClick={() => setOrgFilter('PENDING')}>در انتظار ({organizations.filter((i) => i.status === 'PENDING').length})</button>
+        <button type="button" className={orgFilter === 'APPROVED' ? 'selected' : ''} onClick={() => setOrgFilter('APPROVED')}>تأیید شده ({organizations.filter((i) => i.status === 'APPROVED').length})</button>
+        <button type="button" className={orgFilter === 'OTHER' ? 'selected' : ''} onClick={() => setOrgFilter('OTHER')}>سایر ({organizations.filter((i) => i.status !== 'PENDING' && i.status !== 'APPROVED').length})</button>
+      </div>
+      {!loading && !visibleOrgs.length && <p>مرکزی در این فیلتر ثبت نشده است.</p>}
+      {editingOrg && <form className="business-form" onSubmit={(e) => { e.preventDefault(); adminRun(async () => { await request(`auth/admin/organization-applications/${editingOrg.id}`, 'PUT', { ...editingOrg, licenseExpiresOn: editingOrg.licenseExpiresOn || null }); setEditingOrg(null) }, 'مشخصات مرکز ویرایش شد.') }}><div className="business-grid">
+        <Field label="نام مرکز" value={editingOrg.name} onChange={(name) => setEditingOrg({ ...editingOrg, name })} />
+        <Field label="نوع مرکز" value={editingOrg.centerType} onChange={(centerType) => setEditingOrg({ ...editingOrg, centerType })} />
+        <Field label="شماره مجوز" value={editingOrg.licenseNumber} onChange={(licenseNumber) => setEditingOrg({ ...editingOrg, licenseNumber })} />
+        <Field label="مرجع صادرکننده" value={editingOrg.licenseIssuer} onChange={(licenseIssuer) => setEditingOrg({ ...editingOrg, licenseIssuer })} />
+        <Field label="تاریخ اعتبار مجوز" type="date" value={editingOrg.licenseExpiresOn} onChange={(licenseExpiresOn) => setEditingOrg({ ...editingOrg, licenseExpiresOn })} />
+        <Field label="نشانی" value={editingOrg.address} onChange={(address) => setEditingOrg({ ...editingOrg, address })} />
+        <Field label="تلفن" value={editingOrg.telephone} onChange={(telephone) => setEditingOrg({ ...editingOrg, telephone })} />
+      </div><div className="business-entry"><button className="business-button" disabled={busy}>ذخیره ویرایش مرکز</button><Action disabled={busy} onClick={() => setEditingOrg(null)}>انصراف</Action></div></form>}
+      {visibleOrgs.map((item) => <div className="business-entry" key={item.id}>
+        <span>{item.name || '—'} · {item.kind === 'SCHOOL' ? 'مدرسه' : 'کلینیک'} · <strong>{label(item.status)}</strong>{item.centerType && ` · ${item.centerType}`}{item.licenseNumber && ` · مجوز: ${item.licenseNumber}`}{item.licenseIssuer && ` · مرجع: ${item.licenseIssuer}`}{item.licenseExpiresOn && ` · اعتبار: ${item.licenseExpiresOn}`}{item.address && ` · ${item.address}`}{item.telephone && ` · ${item.telephone}`}{item.reviewNote && ` · توضیح: ${item.reviewNote}`}</span>
+        {item.hasDocument && <Action disabled={busy} onClick={() => showDocument(`auth/admin/organization-applications/${item.id}/document`)}>مشاهده مدرک</Action>}
+        {item.status !== 'APPROVED' && <Action disabled={busy} onClick={() => review(`auth/admin/organization-applications/${item.id}/review`, 'APPROVED')}>تأیید</Action>}
+        <Action disabled={busy} onClick={() => review(`auth/admin/organization-applications/${item.id}/review`, 'CHANGES_REQUESTED')}>نیازمند اصلاح</Action>
+        {item.status !== 'REJECTED' && <Action disabled={busy} onClick={() => review(`auth/admin/organization-applications/${item.id}/review`, 'REJECTED')}>رد</Action>}
+        <Action disabled={busy} onClick={() => setEditingOrg({ id: item.id, name: item.name || '', centerType: item.centerType || '', licenseNumber: item.licenseNumber || '', licenseIssuer: item.licenseIssuer || '', licenseExpiresOn: item.licenseExpiresOn || '', address: item.address || '', telephone: item.telephone || '' })}>ویرایش</Action>
+        <Action disabled={busy} onClick={() => { if (window.confirm('این مرکز به صورت کامل حذف شود؟')) adminRun(() => request(`auth/admin/organization-applications/${item.id}`, 'DELETE'), 'مرکز حذف شد.') }}>حذف</Action>
+      </div>)}
+    </Card>
+    <Card title="مدیریت دانش‌آموزان">
+      {!loading && !students.length && <p>دانش‌آموزی ثبت نشده است.</p>}
+      {editingStudent && <form className="business-form" onSubmit={(e) => { e.preventDefault(); adminRun(async () => { await request(`auth/admin/students/${editingStudent.id}`, 'PUT', { firstName: editingStudent.firstName, lastName: editingStudent.lastName, nationalId: latinDigits(editingStudent.nationalId), parentMobileOne: latinDigits(editingStudent.parentMobileOne), parentMobileTwo: editingStudent.parentMobileTwo.trim() ? latinDigits(editingStudent.parentMobileTwo) : null }); setEditingStudent(null) }, 'مشخصات دانش‌آموز ویرایش شد.') }}><div className="business-grid">
+        <Field label="نام" value={editingStudent.firstName} onChange={(firstName) => setEditingStudent({ ...editingStudent, firstName })} />
+        <Field label="نام خانوادگی" value={editingStudent.lastName} onChange={(lastName) => setEditingStudent({ ...editingStudent, lastName })} />
+        <Field label="کد ملی" value={editingStudent.nationalId} onChange={(nationalId) => setEditingStudent({ ...editingStudent, nationalId })} />
+        <Field label="موبایل والد اول" value={editingStudent.parentMobileOne} onChange={(parentMobileOne) => setEditingStudent({ ...editingStudent, parentMobileOne })} />
+        <Field label="موبایل والد دوم (اختیاری)" value={editingStudent.parentMobileTwo} onChange={(parentMobileTwo) => setEditingStudent({ ...editingStudent, parentMobileTwo })} />
+      </div><div className="business-entry"><button className="business-button" disabled={busy}>ذخیره ویرایش دانش‌آموز</button><Action disabled={busy} onClick={() => setEditingStudent(null)}>انصراف</Action></div></form>}
+      {students.map((s) => <div className="business-entry" key={s.id}>
+        <span>{s.firstName} {s.lastName} · {s.schoolName || 'مستقل / آزاد'} · کد ملی: {s.nationalId} · موبایل: {s.parentMobileOne}{s.parentMobileTwo ? ` / ${s.parentMobileTwo}` : ''} · <strong>{s.active ? 'فعال' : 'غیرفعال'}</strong></span>
+        <Action disabled={busy} onClick={() => setEditingStudent({ id: s.id, firstName: s.firstName, lastName: s.lastName, nationalId: s.nationalId, parentMobileOne: s.parentMobileOne, parentMobileTwo: s.parentMobileTwo || '' })}>ویرایش</Action>
+        <Action disabled={busy} onClick={() => adminRun(() => request(`auth/admin/students/${s.id}/active`, 'PUT', { active: !s.active }), s.active ? 'دانش‌آموز غیرفعال شد.' : 'دانش‌آموز فعال شد.')}>{s.active ? 'غیرفعال‌سازی' : 'فعال‌سازی'}</Action>
+        <Action disabled={busy} onClick={() => { if (window.confirm('دانش‌آموز به صورت دائمی حذف شود؟')) adminRun(async () => { if (s.active) await request(`auth/admin/students/${s.id}/active`, 'PUT', { active: false }); await request(`auth/admin/students/${s.id}`, 'DELETE') }, 'دانش‌آموز حذف شد.') }}>حذف</Action>
+      </div>)}
+    </Card>
     <Card title="قیمت آزمون و تخفیف"><form className="business-form" onSubmit={(event) => { event.preventDefault(); if (!price.trim() || !Number.isSafeInteger(Number(price)) || Number(price) < 0) return; adminRun(() => request('assessments/payments/admin/price', 'PUT', { amount: Number(price) }), 'قیمت آزمون ثبت شد.') }}><Field label="قیمت آزمون به ریال" type="number" value={price} onChange={setPrice} /><button className="business-button" disabled={busy || !price.trim() || !Number.isSafeInteger(Number(price)) || Number(price) < 0}>ثبت قیمت</button></form>
       <form className="business-form" onSubmit={(event) => {
         event.preventDefault()

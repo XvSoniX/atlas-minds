@@ -276,7 +276,22 @@ function ReviewWorkspace({ orgId }: { orgId: string }) {
               entry={selected}
               onSaved={(revision, status) => {
                 patchEntry(selected, revision, status)
-                if (status === 'SUBMITTED') reload()
+                if (status === 'SUBMITTED') {
+                  const isUnreviewed = (item: ReviewQueueEntry) =>
+                    !(item.kind === selected.kind && item.targetId === selected.targetId) &&
+                    item.myReview?.status !== 'SUBMITTED'
+                  const currentIndex = visible.findIndex(
+                    (item) => item.kind === selected.kind && item.targetId === selected.targetId,
+                  )
+                  const ordered = currentIndex >= 0
+                    ? [...visible.slice(currentIndex + 1), ...visible.slice(0, currentIndex)]
+                    : visible
+                  const next = ordered.find(isUnreviewed) ?? entries.find(isUnreviewed)
+                  reload()
+                  if (next) {
+                    navigate(`/clinician/reviews/${next.kind}/${encodeURIComponent(next.targetId)}`)
+                  }
+                }
               }}
               onConflict={reload}
             />

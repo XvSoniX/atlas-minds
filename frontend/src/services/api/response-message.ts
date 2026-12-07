@@ -39,6 +39,15 @@ const exactTranslations: Record<string, string> = {
   'An approved clinical role is required': 'برای این بخش داشتن نقش بالینی تأییدشده الزامی است.',
   'An active clinic membership is required': 'برای این بخش عضویت فعال در کلینیک الزامی است.',
   'Internal server error': 'خطای داخلی سرور؛ لطفاً دوباره تلاش کنید.',
+  'Deactivate student before permanent deletion': 'برای حذف دائمی دانش‌آموز ابتدا آن را غیرفعال کنید.',
+  'Linked parent mobile cannot be changed directly': 'شماره موبایل والد متصل‌شده به دانش‌آموز مستقیماً قابل تغییر نیست.',
+  'Invalid national ID or parent mobile': 'کد ملی یا شماره موبایل والد معتبر نیست.',
+  'Student already exists': 'دانش‌آموزی با این کد ملی قبلاً ثبت شده است.',
+  'Student not found': 'دانش‌آموز پیدا نشد.',
+  'Organization not found': 'مرکز موردنظر پیدا نشد.',
+  'Application not found': 'درخواست موردنظر پیدا نشد.',
+  'Review reason required': 'وارد کردن دلیل بررسی الزامی است.',
+  'Review reason is required': 'وارد کردن دلیل بررسی الزامی است.',
 }
 
 const patternTranslations: Array<[RegExp, string]> = [

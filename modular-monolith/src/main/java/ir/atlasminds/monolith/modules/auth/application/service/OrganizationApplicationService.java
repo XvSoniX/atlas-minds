@@ -134,7 +134,6 @@ public class OrganizationApplicationService {
     @Transactional
     public View review(UUID reviewer, UUID id, RoleRequestStatus decision, String note) {
         OrganizationApplicationEntity entity = organizations.findLocked(id).orElseThrow(() -> error(HttpStatus.NOT_FOUND, "Organization not found"));
-        if (entity.getStatus() != RoleRequestStatus.PENDING) throw error(HttpStatus.CONFLICT, "Organization is not pending");
         if (decision != RoleRequestStatus.APPROVED && decision != RoleRequestStatus.REJECTED && decision != RoleRequestStatus.CHANGES_REQUESTED)
             throw error(HttpStatus.BAD_REQUEST, "Invalid decision");
         String reason = clean(note, 1000);
@@ -148,6 +147,22 @@ public class OrganizationApplicationService {
         entity.setReviewNote(reason);
         entity.setUpdatedAt(Instant.now());
         return view(entity);
+    }
+
+    @Transactional
+    public View adminUpdate(UUID id, Draft input) {
+        OrganizationApplicationEntity entity = organizations.findLocked(id).orElseThrow(() -> error(HttpStatus.NOT_FOUND, "Organization not found"));
+        update(entity, input);
+        if (entity.getStatus() == RoleRequestStatus.APPROVED && entity.getName() != null) {
+            provisioner.ensureOrganization(entity.getId(), entity.getName(), entity.getKind(), entity.getManagerId());
+        }
+        return view(entity);
+    }
+
+    @Transactional
+    public void adminDelete(UUID id) {
+        OrganizationApplicationEntity entity = organizations.findLocked(id).orElseThrow(() -> error(HttpStatus.NOT_FOUND, "Organization not found"));
+        organizations.delete(entity);
     }
 
     private OrganizationApplicationEntity owned(UUID managerId, UUID id) {

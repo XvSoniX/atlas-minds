@@ -412,7 +412,7 @@ async def submit_answer(
         student_id=student_id,
         question_version_id=q_ver_id,
         answer=request.answer,
-        response_time_ms=request.response_time_ms,
+        response_time_ms=min(max(0, request.response_time_ms), 3_600_000),
         idempotency_key=request.idempotency_key,
     )
     try:
