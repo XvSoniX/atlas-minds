@@ -129,6 +129,7 @@ function ClinicalPanel() {
   return <Card title="میز کار تخصصی"><Link className="business-link" to="/clinician">ورود به پنل مشاور و بررسی سؤال‌ها</Link><h3>کارنامه‌های دانش‌آموزان به تفکیک مدرسه</h3>{error && <div className="profile-feedback error" role="alert">{error}</div>}{!error && !groups.length && <p>کارنامه‌ای برای نمایش وجود ندارد.</p>}{groups.map((group) => <div key={group.school_id || group.school_name || 'unknown'}><h3>{group.school_name || 'مدرسه ثبت نشده'}</h3>{group.reports.map((report) => <div className="business-entry" key={report.session_id}><span>شناسه دانش‌آموز: {report.student_id} · {new Date(report.completed_at).toLocaleDateString('fa-IR')}</span><Link className="business-link" to={`/assessment/report?session=${encodeURIComponent(report.session_id)}&clinical=1`}>مشاهده کارنامه</Link></div>)}</div>)}</Card>
 }
 function ParentPanel({ children, busy, run, navigate }: { children: Student[]; busy: boolean; run: Run; navigate: ReturnType<typeof useNavigate> }) {
+  const [childMode, setChildMode] = useState<'INDEPENDENT' | 'SCHOOL'>('INDEPENDENT')
   const [form, setForm] = useState({ firstName: '', lastName: '', nationalId: '', birthDateJalali: '' })
   const [schools, setSchools] = useState<{ id: string; name: string }[]>([])
   const [transfers, setTransfers] = useState<Transfer[]>([])
@@ -151,15 +152,21 @@ function ParentPanel({ children, busy, run, navigate }: { children: Student[]; b
   }, [])
   useEffect(() => { if (selected) loadChild(selected).catch((error: Error) => setPanelError(error.message)); else { setPayments([]); setSessions([]) } }, [selected, loadChild])
   const childRun = (op: () => Promise<unknown>, message?: string) => void run(async () => { await op(); await reload(); if (selected) await loadChild(selected) }, message)
-  return <><Card title="فرزندان من">{panelError && <div className="profile-feedback error">{panelError}</div>}<p>مشخصات فرزند باید با اطلاعات ثبت‌شده مدرسه و شماره تأییدشده شما یکسان باشد.</p>
-    <form className="business-form" onSubmit={(event) => { event.preventDefault(); childRun(async () => { const iso = jalaliToIso(form.birthDateJalali); const age = iso ? ageAtTehranDate(iso) : null; if (age === null || age < 8 || age > 18) throw new Error('تاریخ تولد شمسی معتبر وارد کنید؛ سن فرزند باید بین ۸ تا ۱۸ سال باشد.'); const nationalId = latinDigits(form.nationalId).trim(); if (!validNationalId(nationalId)) throw new Error('کد ملی فرزند معتبر نیست.'); try { await request('auth/children', 'POST', { firstName: form.firstName.trim(), lastName: form.lastName.trim(), nationalId, birthDateJalali: latinDigits(form.birthDateJalali).replace(/-/g, '/') }) } catch (reason) { if (reason instanceof Error && /not found|پیدا نشد/i.test(reason.message)) throw new Error('فرزند با این مشخصات پیدا نشد. ابتدا مدیر مدرسه باید دانش‌آموز را با همین نام، کد ملی و شماره موبایل تأییدشدهٔ شما ثبت کند.'); throw reason } }, 'فرزند به حساب شما متصل شد.') }}><div className="business-grid">
+  const selectedChild = children.find((child) => child.id === selected)
+  return <><Card title="فرزندان من">{panelError && <div className="profile-feedback error">{panelError}</div>}
+    <div className="business-entry">
+      <Action disabled={busy || childMode === 'INDEPENDENT'} onClick={() => setChildMode('INDEPENDENT')}>ثبت مستقیم فرزند (بدون مدرسه)</Action>
+      <Action disabled={busy || childMode === 'SCHOOL'} onClick={() => setChildMode('SCHOOL')}>اتصال به فرزند ثبت‌شده در مدرسه</Action>
+    </div>
+    <p>{childMode === 'INDEPENDENT' ? 'می‌توانید بدون نیاز به ثبت‌نام قبلی مدرسه، مشخصات کامل فرزند خود (۸ تا ۱۸ سال) را ثبت و آزمون را آغاز کنید.' : 'اگر مدرسه قبلاً فرزند شما را ثبت کرده است، مشخصات او باید با اطلاعات مدرسه و شماره تأییدشده شما یکسان باشد.'}</p>
+    <form className="business-form" onSubmit={(event) => { event.preventDefault(); childRun(async () => { const iso = jalaliToIso(form.birthDateJalali); const age = iso ? ageAtTehranDate(iso) : null; if (age === null || age < 8 || age > 18) throw new Error('تاریخ تولد شمسی معتبر وارد کنید؛ سن فرزند باید بین ۸ تا ۱۸ سال باشد.'); const nationalId = latinDigits(form.nationalId).trim(); if (!validNationalId(nationalId)) throw new Error('کد ملی فرزند معتبر نیست.'); const payload = { firstName: form.firstName.trim(), lastName: form.lastName.trim(), nationalId, birthDateJalali: latinDigits(form.birthDateJalali).replace(/-/g, '/') }; if (childMode === 'INDEPENDENT') { await request('auth/children/register', 'POST', payload) } else { try { await request('auth/children', 'POST', payload) } catch (reason) { if (reason instanceof Error && /not found|پیدا نشد/i.test(reason.message)) throw new Error('فرزند با این مشخصات در مدرسه پیدا نشد. می‌توانید از گزینه «ثبت مستقیم فرزند (بدون مدرسه)» استفاده کنید.'); throw reason } } setForm({ firstName: '', lastName: '', nationalId: '', birthDateJalali: '' }) }, childMode === 'INDEPENDENT' ? 'فرزند با موفقیت ثبت و به حساب شما متصل شد.' : 'فرزند به حساب شما متصل شد.') }}><div className="business-grid">
       <Field label="نام فرزند" value={form.firstName} onChange={(firstName) => setForm({ ...form, firstName })} /><Field label="نام خانوادگی" value={form.lastName} onChange={(lastName) => setForm({ ...form, lastName })} /><Field label="کد ملی فرزند" value={form.nationalId} onChange={(nationalId) => setForm({ ...form, nationalId })} /><Field label="تاریخ تولد شمسی" placeholder="۱۳۹۴/۰۱/۰۱" value={persianDigits(form.birthDateJalali)} onChange={(birthDateJalali) => setForm({ ...form, birthDateJalali })} />
-    </div><button className="business-button" disabled={busy}>افزودن فرزند</button></form>
-    <div className="business-list">{children.map((child) => <button className={`business-row ${selected === child.id ? 'selected' : ''}`} key={child.id} onClick={() => setSelected(child.id)}><strong>{child.firstName} {child.lastName}</strong><span>{child.schoolName} · {child.birthDateJalali || 'تاریخ ثبت نشده'}{!child.active && ' · غیرفعال'}</span></button>)}</div>
-    {selected && <><h3>آزمون و پرداخت</h3><p>قیمت آزمون: {price === null ? 'نامشخص' : `${price.toLocaleString('fa-IR')} ریال`}</p><Field label="کد تخفیف (اختیاری)" value={discount} onChange={setDiscount} /><Action disabled={busy || !children.find((child) => child.id === selected)?.active} onClick={() => childRun(() => request('assessments/payments', 'POST', { student_id: selected, ...(discount.trim() ? { discount_code: discount.trim() } : {}) }), 'درخواست پرداخت ثبت شد.')}>ایجاد پرداخت آزمون</Action>
+    </div><button className="business-button" disabled={busy}>{childMode === 'INDEPENDENT' ? 'ثبت و افزودن فرزند' : 'اتصال به فرزند'}</button></form>
+    <div className="business-list">{children.map((child) => <button className={`business-row ${selected === child.id ? 'selected' : ''}`} key={child.id} onClick={() => setSelected(child.id)}><strong>{child.firstName} {child.lastName}</strong><span>{child.schoolName || 'مستقل / آزاد'} · {child.birthDateJalali || 'تاریخ ثبت نشده'}{!child.active && ' · غیرفعال'}</span></button>)}</div>
+    {selected && <><h3>آزمون و پرداخت</h3><p>قیمت آزمون: {price === null ? 'نامشخص' : `${price.toLocaleString('fa-IR')} ریال`}</p><Field label="کد تخفیف (اختیاری)" value={discount} onChange={setDiscount} /><Action disabled={busy || !selectedChild?.active} onClick={() => childRun(() => request('assessments/payments', 'POST', { student_id: selected, ...(discount.trim() ? { discount_code: discount.trim() } : {}) }), 'درخواست پرداخت ثبت شد.')}>ایجاد پرداخت آزمون</Action>
       {payments.map((payment) => <div className="business-entry" key={payment.id}><span>{label(payment.status)} · {payment.amount.toLocaleString('fa-IR')} ریال</span>{payment.status === 'PENDING' && <><Action disabled={busy} onClick={() => childRun(() => request(`assessments/payments/${payment.id}/mock-result`, 'POST', { success: true }), 'پرداخت آزمایشی موفق ثبت شد.')}>پرداخت آزمایشی موفق</Action><Action disabled={busy} onClick={() => childRun(() => request(`assessments/payments/${payment.id}/mock-result`, 'POST', { success: false }), 'پرداخت آزمایشی ناموفق ثبت شد.')}>پرداخت آزمایشی ناموفق</Action></>}{payment.status === 'PAID' && <Action disabled={busy} onClick={() => childRun(async () => { const session = await request<{ session_id: string }>('assessments/start', 'POST', { student_id: selected, payment_id: payment.id }); navigate(`/assessment?session=${encodeURIComponent(session.session_id)}`) })}>شروع آزمون</Action>}</div>)}
-      <h3>آزمون‌ها و کارنامه‌ها</h3>{sessions.map((session) => <div className="business-entry" key={session.session_id}><span>{label(session.status)} · {session.school_name || 'مدرسه ثبت نشده'}</span>{session.status === 'COMPLETED' ? <Link className="business-link" to={`/assessment/report?session=${encodeURIComponent(session.session_id)}`}>مشاهده کارنامه</Link> : session.status === 'IN_PROGRESS' && <Link className="business-link" to={`/assessment?session=${encodeURIComponent(session.session_id)}`}>ادامه آزمون</Link>}</div>)}
-      <h3>درخواست انتقال مدرسه</h3><label className="business-field"><span>مدرسه مقصد</span><select value={destination} onChange={(event) => setDestination(event.target.value)}><option value="">انتخاب مدرسه</option>{schools.map((school) => <option value={school.id} key={school.id}>{school.name}</option>)}</select></label><Action disabled={busy || !destination} onClick={() => childRun(() => request(`auth/children/${selected}/transfers`, 'POST', { destinationSchoolId: destination }), 'درخواست انتقال ثبت شد.')}>ثبت درخواست انتقال</Action>
+      <h3>آزمون‌ها و کارنامه‌ها</h3>{sessions.map((session) => <div className="business-entry" key={session.session_id}><span>{label(session.status)} · {session.school_name || 'مستقل / آزاد'}</span>{session.status === 'COMPLETED' ? <Link className="business-link" to={`/assessment/report?session=${encodeURIComponent(session.session_id)}`}>مشاهده کارنامه</Link> : session.status === 'IN_PROGRESS' && <Link className="business-link" to={`/assessment?session=${encodeURIComponent(session.session_id)}`}>ادامه آزمون</Link>}</div>)}
+      {selectedChild?.schoolId && <><h3>درخواست انتقال مدرسه</h3><label className="business-field"><span>مدرسه مقصد</span><select value={destination} onChange={(event) => setDestination(event.target.value)}><option value="">انتخاب مدرسه</option>{schools.map((school) => <option value={school.id} key={school.id}>{school.name}</option>)}</select></label><Action disabled={busy || !destination} onClick={() => childRun(() => request(`auth/children/${selected}/transfers`, 'POST', { destinationSchoolId: destination }), 'درخواست انتقال ثبت شد.')}>ثبت درخواست انتقال</Action></>}
     </>}
   </Card><Card title="درخواست‌های من">{transfers.map((item) => <div className="business-entry" key={item.id}><span>{item.studentFirstName} {item.studentLastName}: {item.sourceSchoolName} ← {item.destinationSchoolName} · {label(item.status)}</span>{item.status === 'PARENT_APPROVAL_PENDING' && <><Action disabled={busy} onClick={() => childRun(() => request(`auth/children/transfers/${item.id}/decision`, 'POST', { approve: true }))}>تأیید</Action><Action disabled={busy} onClick={() => { const note = window.prompt('دلیل رد درخواست را وارد کنید'); if (note?.trim()) childRun(() => request(`auth/children/transfers/${item.id}/decision`, 'POST', { approve: false, note })) }}>رد</Action></>}</div>)}
     {mobiles.filter((item) => item.status === 'PENDING').map((item) => <div className="business-entry" key={item.id}><span>درخواست تغییر شماره {item.oldMobile} به {item.newMobile}</span><Action disabled={busy} onClick={() => childRun(() => request(`auth/children/mobile-changes/${item.id}/decision`, 'POST', { approve: true }))}>تأیید</Action><Action disabled={busy} onClick={() => childRun(() => request(`auth/children/mobile-changes/${item.id}/decision`, 'POST', { approve: false }))}>رد</Action></div>)}
@@ -218,12 +225,29 @@ function OrganizationPanel({ organizations, hasRole, busy, run }: { organization
   </>
 }
 
+type DiscountScope = 'SCHOOL' | 'INDIVIDUAL' | 'GLOBAL'
+interface DiscountRow {
+  id: string
+  code: string
+  scope: DiscountScope
+  school_id?: string | null
+  target_national_id?: string | null
+  target_mobile?: string | null
+  max_uses?: number | null
+  used_count?: number
+  percent: number
+  expires_at: string
+  active: boolean
+}
+
 export function AdminPanel({ busy, run }: { busy: boolean; run: Run }) {
   const [applications, setApplications] = useState<Application[]>([])
   const [organizations, setOrganizations] = useState<Organization[]>([])
   const [price, setPrice] = useState('')
-  const [discount, setDiscount] = useState({ code: '', school_id: '', percent: '', expires_at: '' })
-  const [discounts, setDiscounts] = useState<{ id: string; code: string; school_id: string; percent: number; expires_at: string; active: boolean }[]>([])
+  const emptyDiscount = { code: '', scope: 'SCHOOL' as DiscountScope, school_id: '', target_national_id: '', target_mobile: '', max_uses: '', percent: '', expires_at: '', active: true }
+  const [discount, setDiscount] = useState(emptyDiscount)
+  const [editingDiscountId, setEditingDiscountId] = useState<string | null>(null)
+  const [discounts, setDiscounts] = useState<DiscountRow[]>([])
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const load = useCallback(async () => {
@@ -253,7 +277,47 @@ export function AdminPanel({ busy, run }: { busy: boolean; run: Run }) {
   return <><Card title="بررسی درخواست نقش">{error && <div className="profile-feedback error" role="alert">{error}</div>}{loading && <p>در حال دریافت درخواست‌ها…</p>}{!loading && !error && !applications.length && <p>درخواستی در انتظار بررسی نیست.</p>}{applications.map((item) => <div className="business-entry" key={item.id}><span>{item.firstName} {item.lastName} · {roleNames[item.role]} · {item.nationalId} · {item.mobile}{item.organizationName && ` · ${item.organizationName}`}</span>{item.hasDocument && <Action disabled={busy} onClick={() => showDocument(`auth/admin/role-applications/${item.id}/document`)}>مشاهده مدرک</Action>}<Action disabled={busy} onClick={() => review(`auth/admin/role-applications/${item.id}/review`, 'APPROVED')}>تأیید</Action><Action disabled={busy} onClick={() => review(`auth/admin/role-applications/${item.id}/review`, 'CHANGES_REQUESTED')}>نیازمند اصلاح</Action><Action disabled={busy} onClick={() => review(`auth/admin/role-applications/${item.id}/review`, 'REJECTED')}>رد</Action></div>)}</Card>
     <Card title="بررسی مدارس و کلینیک‌ها">{!loading && !error && !organizations.some((item) => item.status === 'PENDING') && <p>درخواست سازمانی در انتظار بررسی نیست.</p>}{organizations.filter((item) => item.status === 'PENDING').map((item) => <div className="business-entry" key={item.id}><span>{item.name} · {item.kind === 'SCHOOL' ? 'مدرسه' : 'کلینیک'}{item.centerType && ` · ${item.centerType}`}{item.licenseNumber && ` · شماره مجوز: ${item.licenseNumber}`}{item.licenseIssuer && ` · مرجع صدور: ${item.licenseIssuer}`}{item.licenseExpiresOn && ` · اعتبار: ${item.licenseExpiresOn}`} · {item.address} · {item.telephone}</span>{item.hasDocument && <Action disabled={busy} onClick={() => showDocument(`auth/admin/organization-applications/${item.id}/document`)}>مشاهده مدرک</Action>}<Action disabled={busy} onClick={() => review(`auth/admin/organization-applications/${item.id}/review`, 'APPROVED')}>تأیید</Action><Action disabled={busy} onClick={() => review(`auth/admin/organization-applications/${item.id}/review`, 'CHANGES_REQUESTED')}>نیازمند اصلاح</Action><Action disabled={busy} onClick={() => review(`auth/admin/organization-applications/${item.id}/review`, 'REJECTED')}>رد</Action></div>)}</Card>
     <Card title="قیمت آزمون و تخفیف"><form className="business-form" onSubmit={(event) => { event.preventDefault(); if (!price.trim() || !Number.isSafeInteger(Number(price)) || Number(price) < 0) return; adminRun(() => request('assessments/payments/admin/price', 'PUT', { amount: Number(price) }), 'قیمت آزمون ثبت شد.') }}><Field label="قیمت آزمون به ریال" type="number" value={price} onChange={setPrice} /><button className="business-button" disabled={busy || !price.trim() || !Number.isSafeInteger(Number(price)) || Number(price) < 0}>ثبت قیمت</button></form>
-      <form className="business-form" onSubmit={(event) => { event.preventDefault(); if (!discount.code.trim() || !discount.school_id || !discount.percent.trim() || !Number.isInteger(Number(discount.percent)) || Number(discount.percent) < 1 || Number(discount.percent) > 100 || !discount.expires_at || Number.isNaN(Date.parse(discount.expires_at))) return; adminRun(() => request('assessments/payments/admin/discounts', 'POST', { ...discount, percent: Number(discount.percent), expires_at: new Date(discount.expires_at).toISOString() }), 'کد تخفیف ثبت شد.') }}><div className="business-grid"><Field label="کد تخفیف" value={discount.code} onChange={(code) => setDiscount({ ...discount, code })} /><Field label="درصد تخفیف" type="number" value={discount.percent} onChange={(percent) => setDiscount({ ...discount, percent })} /><Field label="زمان انقضا" type="datetime-local" value={discount.expires_at} onChange={(expires_at) => setDiscount({ ...discount, expires_at })} /><label className="business-field"><span>مدرسه</span><select value={discount.school_id} onChange={(event) => setDiscount({ ...discount, school_id: event.target.value })}><option value="">انتخاب مدرسه</option>{organizations.filter((item) => item.kind === 'SCHOOL' && item.status === 'APPROVED').map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label></div><button className="business-button" disabled={busy || !discount.code.trim() || !discount.school_id || !discount.percent.trim() || !Number.isInteger(Number(discount.percent)) || Number(discount.percent) < 1 || Number(discount.percent) > 100 || !discount.expires_at}>ثبت تخفیف</button></form>
-      {discounts.map((item) => <div className="business-entry" key={item.id}><span>{item.code} · {item.percent.toLocaleString('fa-IR')}٪ · {organizations.find((org) => org.id === item.school_id)?.name || item.school_id} · انقضا: {new Date(item.expires_at).toLocaleString('fa-IR')} · {item.active ? 'فعال' : 'غیرفعال'}</span></div>)}
+      <form className="business-form" onSubmit={(event) => {
+        event.preventDefault()
+        if (!discount.code.trim() || !discount.percent.trim() || !Number.isInteger(Number(discount.percent)) || Number(discount.percent) < 1 || Number(discount.percent) > 100 || !discount.expires_at || Number.isNaN(Date.parse(discount.expires_at))) return
+        if (discount.scope === 'SCHOOL' && !discount.school_id) return
+        if (discount.scope === 'INDIVIDUAL' && !discount.target_national_id.trim() && !discount.target_mobile.trim()) return
+        const body = {
+          ...(editingDiscountId ? {} : { code: discount.code.trim() }),
+          scope: discount.scope,
+          school_id: discount.scope === 'SCHOOL' ? discount.school_id : null,
+          target_national_id: discount.scope === 'INDIVIDUAL' && discount.target_national_id.trim() ? latinDigits(discount.target_national_id).trim() : null,
+          target_mobile: discount.scope === 'INDIVIDUAL' && discount.target_mobile.trim() ? latinDigits(discount.target_mobile).trim() : null,
+          max_uses: discount.max_uses.trim() ? Number(discount.max_uses) : null,
+          percent: Number(discount.percent),
+          expires_at: new Date(discount.expires_at).toISOString(),
+          active: discount.active,
+        }
+        adminRun(async () => {
+          if (editingDiscountId) {
+            await request(`assessments/payments/admin/discounts/${editingDiscountId}`, 'PUT', body)
+          } else {
+            await request('assessments/payments/admin/discounts', 'POST', body)
+          }
+          setDiscount(emptyDiscount)
+          setEditingDiscountId(null)
+        }, editingDiscountId ? 'کد تخفیف ویرایش شد.' : 'کد تخفیف ثبت شد.')
+      }}><div className="business-grid">
+        <Field label="کد تخفیف" value={discount.code} onChange={(code) => setDiscount({ ...discount, code })} />
+        <label className="business-field"><span>نوع تخفیف</span><select value={discount.scope} onChange={(event) => setDiscount({ ...discount, scope: event.target.value as DiscountScope })}><option value="SCHOOL">مدرسه‌ای (مخصوص یک مدرسه)</option><option value="INDIVIDUAL">فردی (کد ملی یا موبایل مشخص)</option><option value="GLOBAL">عمومی (برای همه کاربران)</option></select></label>
+        <Field label="درصد تخفیف" type="number" value={discount.percent} onChange={(percent) => setDiscount({ ...discount, percent })} />
+        <Field label="زمان انقضا" type="datetime-local" value={discount.expires_at} onChange={(expires_at) => setDiscount({ ...discount, expires_at })} />
+        {discount.scope === 'SCHOOL' && <label className="business-field"><span>مدرسه</span><select value={discount.school_id} onChange={(event) => setDiscount({ ...discount, school_id: event.target.value })}><option value="">انتخاب مدرسه</option>{organizations.filter((item) => item.kind === 'SCHOOL' && item.status === 'APPROVED').map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
+        {discount.scope === 'INDIVIDUAL' && <><Field label="کد ملی هدف (اختیاری)" value={discount.target_national_id} onChange={(target_national_id) => setDiscount({ ...discount, target_national_id })} /><Field label="موبایل والد هدف (اختیاری)" value={discount.target_mobile} onChange={(target_mobile) => setDiscount({ ...discount, target_mobile })} /></>}
+        <Field label="سقف تعداد مصرف (اختیاری)" type="number" value={discount.max_uses} onChange={(max_uses) => setDiscount({ ...discount, max_uses })} />
+      </div><div className="business-entry"><button className="business-button" disabled={busy || !discount.code.trim() || !discount.percent.trim() || !Number.isInteger(Number(discount.percent)) || Number(discount.percent) < 1 || Number(discount.percent) > 100 || !discount.expires_at || (discount.scope === 'SCHOOL' && !discount.school_id) || (discount.scope === 'INDIVIDUAL' && !discount.target_national_id.trim() && !discount.target_mobile.trim())}>{editingDiscountId ? 'ذخیره تغییرات تخفیف' : 'ثبت تخفیف'}</button>{editingDiscountId && <Action disabled={busy} onClick={() => { setEditingDiscountId(null); setDiscount(emptyDiscount) }}>انصراف از ویرایش</Action>}</div></form>
+      {discounts.map((item) => {
+        const scopeLabel = item.scope === 'INDIVIDUAL'
+          ? `فردی (${item.target_national_id || item.target_mobile || 'نامشخص'})`
+          : item.scope === 'GLOBAL'
+            ? 'عمومی'
+            : `مدرسه: ${organizations.find((org) => org.id === item.school_id)?.name || item.school_id}`
+        return <div className="business-entry" key={item.id}><span>{item.code} · {item.percent.toLocaleString('fa-IR')}٪ · {scopeLabel}{item.max_uses ? ` · مصرف: ${item.used_count ?? 0}/${item.max_uses}` : ''} · انقضا: {new Date(item.expires_at).toLocaleString('fa-IR')} · {item.active ? 'فعال' : 'غیرفعال'}</span><Action disabled={busy} onClick={() => { setEditingDiscountId(item.id); setDiscount({ code: item.code, scope: item.scope || 'SCHOOL', school_id: item.school_id || '', target_national_id: item.target_national_id || '', target_mobile: item.target_mobile || '', max_uses: item.max_uses ? String(item.max_uses) : '', percent: String(item.percent), expires_at: item.expires_at.slice(0, 16), active: item.active }) }}>ویرایش</Action><Action disabled={busy} onClick={() => adminRun(() => request(`assessments/payments/admin/discounts/${item.id}/toggle`, 'PATCH'), 'وضعیت کد تخفیف تغییر کرد.')}>{item.active ? 'غیرفعال‌سازی' : 'فعال‌سازی'}</Action></div>
+      })}
     </Card></>
 }

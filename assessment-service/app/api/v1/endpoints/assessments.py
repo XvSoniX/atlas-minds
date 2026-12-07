@@ -97,8 +97,10 @@ async def child_context(student_id: str, credentials: Optional[HTTPAuthorization
     except ValueError:
         raise HTTPException(status_code=404, detail="Child not found")
     data = await auth_get(f"/api/v1/auth/children/{child_id}/assessment-entry", credentials)
-    if not isinstance(data, dict) or data.get("studentId") != child_id or not isinstance(data.get("age"), int) or not data.get("schoolId") or not data.get("schoolName"):
+    if not isinstance(data, dict) or data.get("studentId") != child_id or not isinstance(data.get("age"), int):
         raise HTTPException(status_code=503, detail="Invalid identity service response")
+    if not data.get("schoolName"):
+        data["schoolName"] = "مستقل / آزاد"
     return data
 
 
@@ -226,8 +228,8 @@ async def start_assessment(
         student_id=student_id,
         student_age=child["age"],
         profile_code=request.profile_code,
-        school_id=child["schoolId"],
-        school_name=child["schoolName"],
+        school_id=child.get("schoolId"),
+        school_name=child.get("schoolName") or "مستقل / آزاد",
     )
     try:
         result = await orchestrator.start_assessment(command)
@@ -326,8 +328,8 @@ async def grouped_clinical_reports(
     reports = await clinical_reports(user, credentials, db)
     groups = {}
     for report in reports:
-        key = (report["school_id"], report["school_name"])
-        group = groups.setdefault(key, {"school_id": key[0], "school_name": key[1], "reports": []})
+        key = (report["school_id"] or "INDEPENDENT", report["school_name"] or "مستقل / آزاد")
+        group = groups.setdefault(key, {"school_id": report["school_id"], "school_name": key[1], "reports": []})
         group["reports"].append(report)
     return list(groups.values())
 

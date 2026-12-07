@@ -15,7 +15,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class StudentFamilyService {
+    public static final String INDEPENDENT_SCHOOL_LABEL = "مستقل / آزاد";
     public record Registration(String firstName, String lastName, String nationalId, String parentMobileOne, String parentMobileTwo) {}
+    public record ParentStudentRegistration(String firstName, String lastName, String nationalId, String birthDateJalali) {}
     public record Link(String firstName, String lastName, String nationalId, String birthDateJalali) {}
     public record StudentView(UUID id, UUID schoolId, String schoolName, String firstName, String lastName,
                               String nationalId, String birthDateJalali, boolean active) {}
@@ -24,7 +26,8 @@ public class StudentFamilyService {
                                String studentFirstName, String studentLastName, String studentNationalId,
                                String sourceSchoolName, String destinationSchoolName) {}
     public record SchoolView(UUID id, String name) {}
-    public record AssessmentEntry(UUID studentId, int age, String status, UUID schoolId, String schoolName) {}
+    public record AssessmentEntry(UUID studentId, int age, String status, UUID schoolId, String schoolName,
+                                  String nationalId, String parentMobile) {}
     public record AdminStudent(UUID id, UUID schoolId, String schoolName, String firstName, String lastName,
                                String nationalId, String parentMobileOne, String parentMobileTwo, boolean active) {}
     public record DeletionRequest(UUID id, UUID studentId, UUID schoolId, String studentName, String reason,
@@ -51,13 +54,104 @@ public class StudentFamilyService {
         String mobile = required(input.parentMobileOne(), 11), second = optional(input.parentMobileTwo(), 11);
         if (!validNationalId(national) || !mobile.matches("09[0-9]{9}") || (second != null && (!second.matches("09[0-9]{9}") || second.equals(mobile))))
             throw error(HttpStatus.BAD_REQUEST, "Invalid national ID or parent mobile");
-        students.findLockedByNationalId(national).ifPresent(existing -> {
-            throw error(HttpStatus.CONFLICT, existing.isActive() ? "Student already exists" : "Student record is inactive");
-        });
+        var existingOpt = students.findLockedByNationalId(national);
+        if (existingOpt.isPresent()) {
+            var existing = existingOpt.get();
+            if (!existing.isActive()) {
+                throw error(HttpStatus.CONFLICT, "Student record is inactive");
+            }
+            if (existing.getSchoolId() != null) {
+                throw error(HttpStatus.CONFLICT, "Student already exists");
+            }
+            // Adopt independent student into this school without duplicating nationalId
+            existing.setSchoolId(schoolId);
+            if (second != null && !second.equals(existing.getParentMobileOne()) && existing.getParentMobileTwo() == null) {
+                existing.setParentMobileTwo(second);
+            }
+            return view(students.save(existing));
+        }
         var student = new SchoolStudentEntity();
         student.setId(UUID.randomUUID()); student.setSchoolId(schoolId); student.setFirstName(first); student.setLastName(last);
         student.setNationalId(national); student.setParentMobileOne(mobile); student.setParentMobileTwo(second); student.setCreatedAt(Instant.now());
         return view(students.save(student));
+    }
+
+    @Transactional
+    public StudentView registerByParent(UUID parentId, ParentStudentRegistration input) {
+        var parent = roles.findByUserIdAndRequestedRole(parentId, BusinessRole.PARENT)
+                .filter(role -> role.getStatus() == RoleRequestStatus.APPROVED && role.isMobileVerified())
+                .orElseThrow(() -> error(HttpStatus.FORBIDDEN, "Approved parent with verified mobile required"));
+        String first = required(input.firstName(), 100);
+        String last = required(input.lastName(), 100);
+        String national = required(input.nationalId(), 10);
+        if (!validNationalId(national)) {
+            throw error(HttpStatus.BAD_REQUEST, "Invalid national ID");
+        }
+        LocalDate birth;
+        try {
+            birth = JalaliDate.parse(input.birthDateJalali());
+        } catch (IllegalArgumentException ex) {
+            throw error(HttpStatus.BAD_REQUEST, ex.getMessage());
+        }
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Tehran"));
+        int age = java.time.Period.between(birth, today).getYears();
+        if (birth.isAfter(today) || age < 8 || age > 18) {
+            throw error(HttpStatus.BAD_REQUEST, "Student must be between 8 and 18 years old");
+        }
+        String normalizedJalali = JalaliDate.normalize(input.birthDateJalali());
+
+        var existingOpt = students.findLockedByNationalId(national);
+        if (existingOpt.isPresent()) {
+            var existing = existingOpt.get();
+            if (!existing.isActive()) {
+                throw error(HttpStatus.CONFLICT, "Student is inactive");
+            }
+            if (!existing.getFirstName().equals(first) || !existing.getLastName().equals(last)
+                    || (existing.getBirthDate() != null && !existing.getBirthDate().equals(birth))) {
+                throw error(HttpStatus.CONFLICT, "Student with this national ID already exists");
+            }
+            if (!parents.existsByStudentIdAndParentId(existing.getId(), parentId)) {
+                if (parents.countByStudentId(existing.getId()) >= 2) {
+                    throw error(HttpStatus.CONFLICT, "Student already has two parents");
+                }
+                if (existing.getParentMobileTwo() == null && !parent.getMobile().equals(existing.getParentMobileOne())) {
+                    existing.setParentMobileTwo(parent.getMobile());
+                }
+                var link = new StudentParentEntity();
+                link.setId(UUID.randomUUID());
+                link.setStudentId(existing.getId());
+                link.setParentId(parentId);
+                link.setLinkedMobile(parent.getMobile());
+                link.setCreatedAt(Instant.now());
+                parents.save(link);
+            }
+            if (existing.getBirthDate() == null) {
+                existing.setBirthDate(birth);
+                existing.setBirthJalali(normalizedJalali);
+            }
+            return view(existing);
+        }
+
+        var student = new SchoolStudentEntity();
+        student.setId(UUID.randomUUID());
+        student.setSchoolId(null);
+        student.setFirstName(first);
+        student.setLastName(last);
+        student.setNationalId(national);
+        student.setParentMobileOne(parent.getMobile());
+        student.setBirthDate(birth);
+        student.setBirthJalali(normalizedJalali);
+        student.setCreatedAt(Instant.now());
+        students.save(student);
+
+        var link = new StudentParentEntity();
+        link.setId(UUID.randomUUID());
+        link.setStudentId(student.getId());
+        link.setParentId(parentId);
+        link.setLinkedMobile(parent.getMobile());
+        link.setCreatedAt(Instant.now());
+        parents.save(link);
+        return view(student);
     }
 
     @Transactional(readOnly = true)
@@ -70,7 +164,7 @@ public class StudentFamilyService {
     public Registration schoolStudentDetails(UUID actor, UUID schoolId, UUID studentId) {
         schoolManager(actor, schoolId);
         var student = students.findById(studentId).orElseThrow(() -> error(HttpStatus.NOT_FOUND, "Student not found"));
-        if (!student.isActive() || !student.getSchoolId().equals(schoolId)) throw error(HttpStatus.NOT_FOUND, "Active student not found");
+        if (!student.isActive() || !schoolId.equals(student.getSchoolId())) throw error(HttpStatus.NOT_FOUND, "Active student not found");
         return new Registration(student.getFirstName(), student.getLastName(), student.getNationalId(), student.getParentMobileOne(), student.getParentMobileTwo());
     }
 
@@ -129,7 +223,15 @@ public class StudentFamilyService {
         var student = students.findById(studentId).orElseThrow(() -> error(HttpStatus.NOT_FOUND, "Student not found"));
         if (student.getBirthDate() == null) throw error(HttpStatus.CONFLICT, "Birth date is required");
         int age = java.time.Period.between(student.getBirthDate(), LocalDate.now(java.time.ZoneId.of("Asia/Tehran"))).getYears();
-        return new AssessmentEntry(studentId, age, student.isActive() ? "PAYMENT_MANAGED_BY_ASSESSMENT" : "INACTIVE", student.getSchoolId(), approvedSchool(student.getSchoolId()).getName());
+        return new AssessmentEntry(
+                studentId,
+                age,
+                student.isActive() ? "PAYMENT_MANAGED_BY_ASSESSMENT" : "INACTIVE",
+                student.getSchoolId(),
+                schoolName(student.getSchoolId()),
+                student.getNationalId(),
+                student.getParentMobileOne()
+        );
     }
 
     @Transactional
@@ -138,6 +240,7 @@ public class StudentFamilyService {
         var student = students.findLocked(studentId).orElseThrow(() -> error(HttpStatus.NOT_FOUND, "Student not found"));
         if (!student.isActive()) throw error(HttpStatus.CONFLICT, "Student is inactive");
         if (!parents.existsByStudentIdAndParentId(studentId, parentId)) throw error(HttpStatus.NOT_FOUND, "Student not found");
+        if (student.getSchoolId() == null) throw error(HttpStatus.BAD_REQUEST, "Independent student has no current school");
         approvedSchool(destinationId);
         if (student.getSchoolId().equals(destinationId)) throw error(HttpStatus.BAD_REQUEST, "Destination is the current school");
         if (transfers.existsByStudentIdAndStatusIn(studentId, List.of("PARENT_REQUESTED", "PARENT_APPROVAL_PENDING", "DESTINATION_PENDING")))
@@ -152,7 +255,7 @@ public class StudentFamilyService {
     public TransferView managerTransfer(UUID manager, UUID schoolId, UUID studentId, UUID destinationId) {
         schoolManager(manager, schoolId);
         var student = students.findLocked(studentId).orElseThrow(() -> error(HttpStatus.NOT_FOUND, "Student not found"));
-        if (!student.isActive() || !student.getSchoolId().equals(schoolId)) throw error(HttpStatus.NOT_FOUND, "Active student not found");
+        if (!student.isActive() || !schoolId.equals(student.getSchoolId())) throw error(HttpStatus.NOT_FOUND, "Active student not found");
         approvedSchool(destinationId);
         if (schoolId.equals(destinationId)) throw error(HttpStatus.BAD_REQUEST, "Destination is the current school");
         if (parents.countByStudentId(studentId) == 0) throw error(HttpStatus.CONFLICT, "A linked parent is required");
@@ -183,7 +286,7 @@ public class StudentFamilyService {
     public StudentView updateStudent(UUID manager, UUID schoolId, UUID studentId, Registration input) {
         schoolManager(manager, schoolId);
         var student = students.findLocked(studentId).orElseThrow(() -> error(HttpStatus.NOT_FOUND, "Student not found"));
-        if (!student.isActive() || !student.getSchoolId().equals(schoolId)) throw error(HttpStatus.NOT_FOUND, "Active student not found");
+        if (!student.isActive() || !schoolId.equals(student.getSchoolId())) throw error(HttpStatus.NOT_FOUND, "Active student not found");
         String first = required(input.firstName(), 100), last = required(input.lastName(), 100), national = required(input.nationalId(), 10);
         if (!validNationalId(national)) throw error(HttpStatus.BAD_REQUEST, "Invalid national ID");
         if (!student.getNationalId().equals(national) && students.existsByNationalId(national)) throw error(HttpStatus.CONFLICT, "Student already exists");
@@ -205,7 +308,7 @@ public class StudentFamilyService {
     public StudentMobileChangeEntity changeMobile(UUID manager, UUID schoolId, UUID studentId, String oldMobile, String newMobile) {
         schoolManager(manager, schoolId);
         var student = students.findLocked(studentId).orElseThrow(() -> error(HttpStatus.NOT_FOUND, "Student not found"));
-        if (!student.isActive() || !student.getSchoolId().equals(schoolId)) throw error(HttpStatus.NOT_FOUND, "Active student not found");
+        if (!student.isActive() || !schoolId.equals(student.getSchoolId())) throw error(HttpStatus.NOT_FOUND, "Active student not found");
         oldMobile = optional(oldMobile, 11); newMobile = required(newMobile, 11);
         if (oldMobile == null) {
             if (student.getParentMobileTwo() != null || !newMobile.matches("09[0-9]{9}") || newMobile.equals(student.getParentMobileOne()))
@@ -394,7 +497,7 @@ public class StudentFamilyService {
     }
 
     private AdminStudent adminView(SchoolStudentEntity student) {
-        return new AdminStudent(student.getId(), student.getSchoolId(), approvedSchool(student.getSchoolId()).getName(),
+        return new AdminStudent(student.getId(), student.getSchoolId(), schoolName(student.getSchoolId()),
                 student.getFirstName(), student.getLastName(), student.getNationalId(), student.getParentMobileOne(),
                 student.getParentMobileTwo(), student.isActive());
     }
@@ -423,8 +526,11 @@ public class StudentFamilyService {
         if (!school.getManagerId().equals(actor) || !roles.existsByUserIdAndRequestedRoleAndStatus(actor, BusinessRole.SCHOOL_MANAGER, RoleRequestStatus.APPROVED))
             throw error(HttpStatus.FORBIDDEN, "Approved school manager required");
     }
+    private String schoolName(UUID schoolId) {
+        return schoolId == null ? INDEPENDENT_SCHOOL_LABEL : approvedSchool(schoolId).getName();
+    }
     private StudentView view(SchoolStudentEntity value) {
-        return new StudentView(value.getId(), value.getSchoolId(), approvedSchool(value.getSchoolId()).getName(), value.getFirstName(),
+        return new StudentView(value.getId(), value.getSchoolId(), schoolName(value.getSchoolId()), value.getFirstName(),
                 value.getLastName(), value.getNationalId(), value.getBirthJalali(), value.isActive());
     }
     private TransferView transfer(SchoolTransferEntity value) {

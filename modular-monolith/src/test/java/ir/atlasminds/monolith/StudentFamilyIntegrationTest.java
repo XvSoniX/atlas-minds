@@ -131,6 +131,30 @@ class StudentFamilyIntegrationTest extends IsolatedAuthTest {
                 .andExpect(status().isForbidden());
     }
 
+    @Test void parentCanRegisterIndependentChildWithoutSchool() throws Exception {
+        if (roleRepository.findByName("ROLE_USER").isEmpty()) roleRepository.saveAndFlush(RoleEntity.create("ROLE_USER", "base", Instant.now()));
+        UUID parentId = register("parent-independent-1");
+        approved(parentId, BusinessRole.PARENT, "09120001122");
+        String parentAuth = token(parentId, "ROLE_PARENT");
+
+        String created = mvc.perform(post("/api/v1/auth/children/register").header("Authorization", parentAuth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"firstName\":\"Sara\",\"lastName\":\"Azad\",\"nationalId\":\"0000000019\",\"birthDateJalali\":\"1395/04/10\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.schoolId").doesNotExist())
+                .andExpect(jsonPath("$.schoolName").value("مستقل / آزاد"))
+                .andExpect(jsonPath("$.active").value(true))
+                .andReturn().getResponse().getContentAsString();
+
+        String studentId = mapper.readTree(created).get("id").asString();
+        mvc.perform(get("/api/v1/auth/children/" + studentId + "/assessment-entry").header("Authorization", parentAuth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.schoolId").doesNotExist())
+                .andExpect(jsonPath("$.schoolName").value("مستقل / آزاد"))
+                .andExpect(jsonPath("$.nationalId").value("0000000019"))
+                .andExpect(jsonPath("$.parentMobile").value("09120001122"));
+    }
+
     private UUID register(String name) throws Exception {
         String response = mvc.perform(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"identifier\":\"" + name + "\",\"identifierType\":\"USERNAME\",\"password\":\"example-password\"}"))

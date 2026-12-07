@@ -1,0 +1,8 @@
+databaseChangeLog:
+  - changeSet:
+      id: 017-independent-students
+      author: atlasminds
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE school_students ALTER COLUMN school_id DROP NOT NULL;

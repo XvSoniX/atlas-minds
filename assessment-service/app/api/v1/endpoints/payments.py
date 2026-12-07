@@ -1,10 +1,10 @@
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Literal, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,6 +20,15 @@ from app.infrastructure.security.jwt import AuthenticatedUser, require_role, sec
 
 router = APIRouter(prefix="/assessments/payments", tags=["Assessment payments"])
 
+_PERSIAN_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+
+
+def normalize_digits(value: Optional[str]) -> Optional[str]:
+    if value is None:
+        return None
+    cleaned = value.strip().translate(_PERSIAN_DIGITS)
+    return cleaned or None
+
 
 class PriceInput(BaseModel):
     amount: int = Field(gt=0, le=10**12, description="Price in Iranian rials")
@@ -27,9 +36,14 @@ class PriceInput(BaseModel):
 
 class DiscountInput(BaseModel):
     code: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
-    school_id: UUID
+    scope: Literal["SCHOOL", "INDIVIDUAL", "GLOBAL"] = "SCHOOL"
+    school_id: Optional[UUID] = None
+    target_national_id: Optional[str] = Field(default=None, max_length=16)
+    target_mobile: Optional[str] = Field(default=None, max_length=16)
+    max_uses: Optional[int] = Field(default=None, ge=1)
     percent: int = Field(ge=1, le=100)
     expires_at: datetime
+    active: bool = True
 
     @field_validator("expires_at")
     @classmethod
@@ -37,6 +51,58 @@ class DiscountInput(BaseModel):
         if value.tzinfo is None or value.utcoffset() is None or value <= datetime.now(timezone.utc):
             raise ValueError("Expiry must include a timezone and be in the future")
         return value.astimezone(timezone.utc)
+
+    @model_validator(mode="after")
+    def validate_scope_targets(self):
+        self.target_national_id = normalize_digits(self.target_national_id)
+        self.target_mobile = normalize_digits(self.target_mobile)
+        if self.scope == "SCHOOL" and not self.school_id:
+            raise ValueError("school_id is required for SCHOOL discounts")
+        if self.scope == "INDIVIDUAL" and not self.target_national_id and not self.target_mobile:
+            raise ValueError("target_national_id or target_mobile is required for INDIVIDUAL discounts")
+        if self.scope != "SCHOOL":
+            self.school_id = None
+        if self.scope != "INDIVIDUAL":
+            self.target_national_id = None
+            self.target_mobile = None
+        return self
+
+
+class DiscountUpdateInput(BaseModel):
+    scope: Literal["SCHOOL", "INDIVIDUAL", "GLOBAL"] = "SCHOOL"
+    school_id: Optional[UUID] = None
+    target_national_id: Optional[str] = Field(default=None, max_length=16)
+    target_mobile: Optional[str] = Field(default=None, max_length=16)
+    max_uses: Optional[int] = Field(default=None, ge=1)
+    percent: int = Field(ge=1, le=100)
+    expires_at: datetime
+    active: bool = True
+
+    @field_validator("expires_at")
+    @classmethod
+    def future_expiry(cls, value):
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Expiry must include a timezone")
+        return value.astimezone(timezone.utc)
+
+    @model_validator(mode="after")
+    def validate_scope_targets(self):
+        self.target_national_id = normalize_digits(self.target_national_id)
+        self.target_mobile = normalize_digits(self.target_mobile)
+        if self.scope == "SCHOOL" and not self.school_id:
+            raise ValueError("school_id is required for SCHOOL discounts")
+        if self.scope == "INDIVIDUAL" and not self.target_national_id and not self.target_mobile:
+            raise ValueError("target_national_id or target_mobile is required for INDIVIDUAL discounts")
+        if self.scope != "SCHOOL":
+            self.school_id = None
+        if self.scope != "INDIVIDUAL":
+            self.target_national_id = None
+            self.target_mobile = None
+        return self
+
+
+class DiscountToggleInput(BaseModel):
+    active: Optional[bool] = None
 
 
 class PaymentInput(BaseModel):
@@ -48,8 +114,25 @@ class MockResult(BaseModel):
     success: bool
 
 
+def discount_view(item: DiscountModel) -> dict:
+    return {
+        "id": item.id,
+        "code": item.code,
+        "scope": item.scope,
+        "school_id": item.school_id,
+        "target_national_id": item.target_national_id,
+        "target_mobile": item.target_mobile,
+        "max_uses": item.max_uses,
+        "used_count": item.used_count,
+        "percent": item.percent,
+        "expires_at": item.expires_at,
+        "active": item.active,
+    }
+
+
 def payment_view(payment):
     return {"id": payment.id, "student_id": payment.student_id, "school_id": payment.school_id,
+            "school_name": payment.school_name or "مستقل / آزاد",
             "price": payment.price, "amount": payment.amount, "currency": "IRR",
             "discount_percent": payment.discount_percent, "status": payment.status,
             "session_id": payment.session_id, "created_at": payment.created_at, "paid_at": payment.paid_at}
@@ -59,21 +142,39 @@ def utc(value):
     return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
 
 
-async def valid_discount(db, discount, student_id, school_id):
-    if not discount or not discount.active or discount.school_id != school_id or utc(discount.expires_at) <= datetime.now(timezone.utc):
-        raise HTTPException(status_code=422, detail="Discount is invalid, expired, or belongs to another school")
+async def valid_discount(db, discount, student_id, school_id, child=None):
+    if not discount or not discount.active or utc(discount.expires_at) <= datetime.now(timezone.utc):
+        raise HTTPException(status_code=422, detail="Discount is invalid or expired")
+    if discount.max_uses is not None and discount.used_count >= discount.max_uses:
+        raise HTTPException(status_code=422, detail="Discount usage limit reached")
+    scope = (discount.scope or "SCHOOL").upper()
+    if scope == "SCHOOL":
+        if not school_id or discount.school_id != str(school_id):
+            raise HTTPException(status_code=422, detail="Discount is invalid, expired, or belongs to another school")
+    elif scope == "INDIVIDUAL":
+        child_nid = normalize_digits((child or {}).get("nationalId"))
+        child_mobile = normalize_digits((child or {}).get("parentMobile"))
+        nid_ok = not discount.target_national_id or (child_nid == discount.target_national_id)
+        mob_ok = not discount.target_mobile or (child_mobile == discount.target_mobile)
+        if not (nid_ok and mob_ok):
+            raise HTTPException(status_code=422, detail="Discount does not belong to this individual")
+    elif scope != "GLOBAL":
+        raise HTTPException(status_code=422, detail="Unsupported discount scope")
+
     used = await db.scalar(select(DiscountRedemptionModel.id).where(
         DiscountRedemptionModel.discount_id == discount.id, DiscountRedemptionModel.student_id == student_id))
     if used:
         raise HTTPException(status_code=409, detail="Student has already used this discount")
 
 
-async def mark_paid(db, payment, school_id):
-    if payment.school_id != school_id:
+async def mark_paid(db, payment, school_id, child=None):
+    normalized_school = str(school_id) if school_id else None
+    if payment.school_id != normalized_school:
         raise HTTPException(status_code=409, detail="Student school changed; create a new payment")
     if payment.discount_id:
         discount = await db.scalar(select(DiscountModel).where(DiscountModel.id == payment.discount_id).with_for_update())
-        await valid_discount(db, discount, payment.student_id, school_id)
+        await valid_discount(db, discount, payment.student_id, normalized_school, child=child)
+        discount.used_count += 1
         db.add(DiscountRedemptionModel(discount_id=discount.id, student_id=payment.student_id, payment_id=payment.id))
     payment.status = "PAID"
     payment.paid_at = datetime.now(timezone.utc)
@@ -118,11 +219,23 @@ async def get_admin_price(user: AuthenticatedUser = Depends(require_role("ADMIN"
 @router.post("/admin/discounts", status_code=201)
 async def create_discount(request: DiscountInput, user: AuthenticatedUser = Depends(require_role("ADMIN")),
                           credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme), db: AsyncSession = Depends(get_db_session)):
-    schools = await auth_get("/api/v1/auth/admin/organization-applications/all", credentials)
-    if not isinstance(schools, list) or not any(item.get("id") == str(request.school_id) and item.get("kind") == "SCHOOL" and item.get("status") == "APPROVED" for item in schools if isinstance(item, dict)):
-        raise HTTPException(status_code=422, detail="School must exist and be approved")
-    discount = DiscountModel(code=request.code.upper(), school_id=str(request.school_id), percent=request.percent,
-                             expires_at=request.expires_at, active=True, created_by=user.user_id)
+    if request.scope == "SCHOOL":
+        schools = await auth_get("/api/v1/auth/admin/organization-applications/all", credentials)
+        if not isinstance(schools, list) or not any(item.get("id") == str(request.school_id) and item.get("kind") == "SCHOOL" and item.get("status") == "APPROVED" for item in schools if isinstance(item, dict)):
+            raise HTTPException(status_code=422, detail="School must exist and be approved")
+    discount = DiscountModel(
+        code=request.code.upper(),
+        scope=request.scope,
+        school_id=str(request.school_id) if request.school_id else None,
+        target_national_id=request.target_national_id,
+        target_mobile=request.target_mobile,
+        max_uses=request.max_uses,
+        used_count=0,
+        percent=request.percent,
+        expires_at=request.expires_at,
+        active=request.active,
+        created_by=user.user_id,
+    )
     db.add(discount)
     try:
         await db.flush()
@@ -130,14 +243,57 @@ async def create_discount(request: DiscountInput, user: AuthenticatedUser = Depe
         await db.rollback()
         raise HTTPException(status_code=409, detail="Discount code already exists")
     await db.commit()
-    return {"id": discount.id, "code": discount.code, "school_id": discount.school_id, "percent": discount.percent, "expires_at": discount.expires_at}
+    return discount_view(discount)
 
 
 @router.get("/admin/discounts")
 async def list_discounts(user: AuthenticatedUser = Depends(require_role("ADMIN")), db: AsyncSession = Depends(get_db_session)):
     discounts = (await db.scalars(select(DiscountModel).order_by(DiscountModel.created_at.desc()))).all()
-    return [{"id": item.id, "code": item.code, "school_id": item.school_id, "percent": item.percent,
-             "expires_at": item.expires_at, "active": item.active} for item in discounts]
+    return [discount_view(item) for item in discounts]
+
+
+@router.put("/admin/discounts/{discount_id}")
+async def update_discount(
+    discount_id: str,
+    request: DiscountUpdateInput,
+    user: AuthenticatedUser = Depends(require_role("ADMIN")),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme),
+    db: AsyncSession = Depends(get_db_session),
+):
+    del user
+    discount = await db.get(DiscountModel, discount_id)
+    if not discount:
+        raise HTTPException(status_code=404, detail="Discount not found")
+    if request.scope == "SCHOOL":
+        schools = await auth_get("/api/v1/auth/admin/organization-applications/all", credentials)
+        if not isinstance(schools, list) or not any(item.get("id") == str(request.school_id) and item.get("kind") == "SCHOOL" and item.get("status") == "APPROVED" for item in schools if isinstance(item, dict)):
+            raise HTTPException(status_code=422, detail="School must exist and be approved")
+    discount.scope = request.scope
+    discount.school_id = str(request.school_id) if request.school_id else None
+    discount.target_national_id = request.target_national_id
+    discount.target_mobile = request.target_mobile
+    discount.max_uses = request.max_uses
+    discount.percent = request.percent
+    discount.expires_at = request.expires_at
+    discount.active = request.active
+    await db.commit()
+    return discount_view(discount)
+
+
+@router.patch("/admin/discounts/{discount_id}/toggle")
+async def toggle_discount(
+    discount_id: str,
+    request: Optional[DiscountToggleInput] = None,
+    user: AuthenticatedUser = Depends(require_role("ADMIN")),
+    db: AsyncSession = Depends(get_db_session),
+):
+    del user
+    discount = await db.get(DiscountModel, discount_id)
+    if not discount:
+        raise HTTPException(status_code=404, detail="Discount not found")
+    discount.active = request.active if (request and request.active is not None) else (not discount.active)
+    await db.commit()
+    return discount_view(discount)
 
 
 @router.post("", status_code=201)
@@ -156,18 +312,20 @@ async def create_payment(request: PaymentInput, user: AuthenticatedUser = Depend
     price = await db.get(AssessmentPriceModel, 1)
     if not price:
         raise HTTPException(status_code=503, detail="Assessment price has not been configured")
+    school_id = str(child["schoolId"]) if child.get("schoolId") else None
+    school_name = child.get("schoolName") or "مستقل / آزاد"
     discount = None
     if request.discount_code:
         discount = await db.scalar(select(DiscountModel).where(DiscountModel.code == request.discount_code.upper()))
-        await valid_discount(db, discount, student_id, child["schoolId"])
+        await valid_discount(db, discount, student_id, school_id, child=child)
     percent = discount.percent if discount else 0
-    payment = AssessmentPaymentModel(student_id=student_id, parent_id=user.user_id, school_id=child["schoolId"],
-        school_name=child["schoolName"], price=price.amount, amount=(price.amount * (100 - percent) + 99) // 100,
+    payment = AssessmentPaymentModel(student_id=student_id, parent_id=user.user_id, school_id=school_id,
+        school_name=school_name, price=price.amount, amount=(price.amount * (100 - percent) + 99) // 100,
         discount_id=discount.id if discount else None, discount_percent=percent, status="PENDING")
     db.add(payment)
     await db.flush()
     if payment.amount == 0:
-        await mark_paid(db, payment, child["schoolId"])
+        await mark_paid(db, payment, school_id, child=child)
     await db.commit()
     return payment_view(payment)
 
@@ -203,7 +361,7 @@ async def mock_result(payment_id: UUID, request: MockResult, user: Authenticated
     if payment.status != "PENDING":
         raise HTTPException(status_code=409, detail="Payment is already finalized")
     if DevelopmentPaymentGateway().resolve(request.success):
-        await mark_paid(db, payment, child["schoolId"])
+        await mark_paid(db, payment, child.get("schoolId"), child=child)
     else:
         payment.status = "FAILED"
         await db.flush()
