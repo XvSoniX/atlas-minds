@@ -6,6 +6,8 @@ import ir.atlasminds.monolith.modules.auth.application.dto.ResetPasswordRequestD
 import ir.atlasminds.monolith.modules.auth.application.exception.AuthenticationFailedException;
 import ir.atlasminds.monolith.modules.auth.application.service.PasswordService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -44,6 +46,21 @@ public class PasswordController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void resetPassword(@Valid @RequestBody ResetPasswordRequestDTO request) {
         passwordService.resetPassword(request);
+    }
+
+    public record OtpResetRequest(@NotBlank String mobile) {}
+    public record OtpResetConfirm(@NotBlank String mobile, @NotBlank String code, @NotBlank @Size(max = 128) String newPassword) {}
+
+    @PostMapping("/otp/request")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void requestOtpReset(@Valid @RequestBody OtpResetRequest request) {
+        passwordService.requestMobileOtpReset(request.mobile());
+    }
+
+    @PostMapping("/otp/reset")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void confirmOtpReset(@Valid @RequestBody OtpResetConfirm request) {
+        passwordService.resetPasswordWithMobileOtp(request.mobile(), request.code(), request.newPassword());
     }
 
     private UUID subject(Jwt jwt) {

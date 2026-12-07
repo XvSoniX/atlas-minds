@@ -55,6 +55,11 @@ public class RoleOnboardingController {
         return onboarding.submit(UUID.fromString(jwt.getSubject()), id);
     }
 
+    @GetMapping("/role-applications/registered-mobile")
+    public java.util.Map<String, String> registeredMobile(@AuthenticationPrincipal Jwt jwt) {
+        return java.util.Collections.singletonMap("mobile", onboarding.registeredMobile(UUID.fromString(jwt.getSubject())));
+    }
+
     @GetMapping("/admin/role-applications")
     public List<RoleOnboardingService.View> pending() { return onboarding.pending(); }
 

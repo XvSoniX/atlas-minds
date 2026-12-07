@@ -15,15 +15,20 @@ import ir.atlasminds.monolith.modules.auth.persistence.repository.CredentialRepo
 import ir.atlasminds.monolith.modules.auth.persistence.repository.PasswordResetTokenRepository;
 import ir.atlasminds.monolith.modules.auth.application.service.AccountStatusRules;
 import ir.atlasminds.monolith.modules.auth.application.service.IdentifierNormalizer;
+import ir.atlasminds.monolith.modules.auth.application.service.OtpSender;
 import ir.atlasminds.monolith.modules.auth.application.service.PasswordResetNotifier;
 import ir.atlasminds.monolith.modules.auth.application.service.PasswordResetRateLimiter;
 import ir.atlasminds.monolith.modules.auth.application.service.PasswordService;
 import ir.atlasminds.monolith.modules.auth.application.service.RefreshTokenService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -50,6 +55,15 @@ public class PasswordServiceImpl implements PasswordService {
     private final PasswordResetProperties passwordResetProperties;
     private final PasswordResetRateLimiter passwordResetRateLimiter;
     private final SecureRandom secureRandom = new SecureRandom();
+
+    @Autowired(required = false)
+    private OtpSender otpSender;
+
+    @Value("${atlasminds.auth.otp.development-enabled:false}")
+    private boolean developmentOtp;
+
+    @Value("${atlasminds.auth.otp.development-code:12345}")
+    private String developmentCode = "12345";
 
     @Override
     @Transactional
@@ -137,6 +151,87 @@ public class PasswordServiceImpl implements PasswordService {
         passwordResetTokenRepository.consumeActiveByUserIdExcept(user.getId(), token.getId(), now);
         refreshTokenService.logoutAll(user.getId());
         log.info("Password reset completed for user {}", user.getId());
+    }
+
+    @Override
+    @Transactional
+    public void requestMobileOtpReset(String rawMobile) {
+        String mobile = normalizeDigits(rawMobile);
+        if (mobile == null || !mobile.matches("09[0-9]{9}")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A valid Iranian mobile number is required");
+        }
+        if (!passwordResetRateLimiter.allow("otp:" + mobile)) {
+            throw new TooManyRequestsException();
+        }
+        CredentialEntity credential = credentialRepository
+                .findByIdentifierTypeAndIdentifier(IdentifierTypeEnum.USERNAME, mobile)
+                .orElse(null);
+        if (credential == null || !AccountStatusRules.canAuthenticate(credential.getUser())) {
+            return;
+        }
+        UserEntity user = credential.getUser();
+        Instant now = Instant.now();
+        passwordResetTokenRepository.consumeActiveByUserId(user.getId(), now);
+        String code = developmentOtp
+                ? developmentCode
+                : String.format(java.util.Locale.ROOT, "%06d", secureRandom.nextInt(1_000_000));
+        passwordResetTokenRepository.saveAndFlush(PasswordResetTokenEntity.issue(
+                user,
+                hash("otp:" + mobile + ":" + code),
+                now.plusSeconds(300),
+                now
+        ));
+        if (otpSender != null) {
+            otpSender.send(mobile, code);
+        }
+        log.info("Issued mobile OTP password reset for user {}", user.getId());
+    }
+
+    @Override
+    @Transactional(noRollbackFor = PasswordResetFailedException.class)
+    public void resetPasswordWithMobileOtp(String rawMobile, String rawCode, String newPassword) {
+        String mobile = normalizeDigits(rawMobile);
+        String code = normalizeDigits(rawCode);
+        if (mobile == null || !mobile.matches("09[0-9]{9}") || code == null || code.isEmpty()) {
+            throw new PasswordResetFailedException();
+        }
+        PasswordResetTokenEntity token = passwordResetTokenRepository
+                .findByTokenHashForUpdate(hash("otp:" + mobile + ":" + code))
+                .orElse(null);
+        Instant now = Instant.now();
+        if (token == null || token.getUsedAt() != null || !token.getExpiresAt().isAfter(now)) {
+            throw new PasswordResetFailedException();
+        }
+        UserEntity user = token.getUser();
+        if (!AccountStatusRules.canAuthenticate(user)) {
+            token.setUsedAt(now);
+            throw new PasswordResetFailedException();
+        }
+        List<CredentialEntity> credentials = credentialRepository.findByUser_Id(user.getId());
+        if (credentials.isEmpty()) {
+            token.setUsedAt(now);
+            throw new PasswordResetFailedException();
+        }
+        String encoded = passwordEncoder.encode(newPassword);
+        for (CredentialEntity credential : credentials) {
+            credential.assignPasswordHash(encoded);
+            credential.assignUpdatedAt(now);
+        }
+        token.setUsedAt(now);
+        passwordResetTokenRepository.consumeActiveByUserIdExcept(user.getId(), token.getId(), now);
+        refreshTokenService.logoutAll(user.getId());
+        log.info("Mobile OTP password reset completed for user {}", user.getId());
+    }
+
+    private String normalizeDigits(String input) {
+        if (input == null) return null;
+        StringBuilder out = new StringBuilder();
+        for (char c : input.trim().toCharArray()) {
+            if (c >= '۰' && c <= '۹') out.append((char) ('0' + (c - '۰')));
+            else if (c >= '٠' && c <= '٩') out.append((char) ('0' + (c - '٠')));
+            else out.append(c);
+        }
+        return out.toString();
     }
 
     private boolean matchesCurrentPassword(List<CredentialEntity> credentials, String currentPassword) {

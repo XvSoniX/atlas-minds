@@ -1,10 +1,13 @@
 package ir.atlasminds.monolith.modules.auth.application.service;
 
 import ir.atlasminds.monolith.modules.auth.domain.enums.BusinessRole;
+import ir.atlasminds.monolith.modules.auth.domain.enums.IdentifierTypeEnum;
 import ir.atlasminds.monolith.modules.auth.domain.enums.RoleRequestStatus;
+import ir.atlasminds.monolith.modules.auth.persistence.entity.CredentialEntity;
 import ir.atlasminds.monolith.modules.auth.persistence.entity.MobileOtpEntity;
 import ir.atlasminds.monolith.modules.auth.persistence.entity.RoleApplicationEntity;
 import ir.atlasminds.monolith.modules.auth.persistence.entity.UserRoleEntity;
+import ir.atlasminds.monolith.modules.auth.persistence.repository.CredentialRepository;
 import ir.atlasminds.monolith.modules.auth.persistence.repository.MobileOtpRepository;
 import ir.atlasminds.monolith.modules.auth.persistence.repository.RoleApplicationRepository;
 import ir.atlasminds.monolith.modules.auth.persistence.repository.RoleRepository;
@@ -51,6 +54,8 @@ public class RoleOnboardingService {
     private final boolean developmentOtp;
     private final String developmentCode;
     private final org.springframework.core.env.Environment environment;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CredentialRepository credentials;
 
     public RoleOnboardingService(RoleApplicationRepository applications, MobileOtpRepository challenges,
             UserRepository users, RoleRepository roles, UserRoleRepository userRoles, PasswordEncoder encoder,
@@ -79,6 +84,17 @@ public class RoleOnboardingService {
         return applications.findByUserIdOrderByCreatedAtAsc(userId).stream().map(this::view).toList();
     }
 
+    @Transactional(readOnly = true)
+    public String registeredMobile(UUID userId) {
+        if (credentials == null) return null;
+        return credentials.findByUser_Id(userId).stream()
+                .filter(c -> c.getIdentifierType() == IdentifierTypeEnum.USERNAME)
+                .map(CredentialEntity::getIdentifier)
+                .filter(id -> id != null && id.matches("09[0-9]{9}"))
+                .findFirst()
+                .orElse(null);
+    }
+
     @Transactional
     public View saveDraft(UUID userId, BusinessRole role, Draft draft) {
         if (!users.existsById(userId)) throw error(HttpStatus.UNAUTHORIZED, "Account not found");
@@ -94,6 +110,9 @@ public class RoleOnboardingService {
         if (application.getStatus() == RoleRequestStatus.PENDING || application.getStatus() == RoleRequestStatus.APPROVED)
             throw error(HttpStatus.CONFLICT, "This application cannot be edited");
         String mobile = clean(draft.mobile(), 11);
+        if (mobile == null) {
+            mobile = registeredMobile(userId);
+        }
         if (!java.util.Objects.equals(mobile, application.getMobile())) {
             application.setMobileVerified(false);
             challenges.deleteById(application.getId());
