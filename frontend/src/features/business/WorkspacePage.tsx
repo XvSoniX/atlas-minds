@@ -5,7 +5,8 @@ import { AccountActions } from '@/components/layout/account-actions'
 import { GlassBackdrop } from '@/components/layout/glass-backdrop'
 import { useAuth } from '@/features/auth'
 import { refreshSession } from '@/features/auth/lib/token-store'
-import { ageAtTehranDate, jalaliToIso, latinDigits, persianDigits } from '@/lib/jalali-date'
+import { ageAtTehranDate, isoToJalali, jalaliToIso, latinDigits } from '@/lib/jalali-date'
+import { JalaliDateField, currentJalaliYear } from './JalaliDateField'
 import { request, upload, type Application, type BusinessRole, type Organization, type Payment, type Session, type Student, type StudentDeletionRequest, type Transfer } from './api'
 import { normalizedStudent, validNationalId } from './student-contract'
 import '@/styles/profile.css'
@@ -160,7 +161,7 @@ function ParentPanel({ children, busy, run, navigate }: { children: Student[]; b
     </div>
     <p>{childMode === 'INDEPENDENT' ? 'می‌توانید بدون نیاز به ثبت‌نام قبلی مدرسه، مشخصات کامل فرزند خود (۸ تا ۱۸ سال) را ثبت و آزمون را آغاز کنید.' : 'اگر مدرسه قبلاً فرزند شما را ثبت کرده است، مشخصات او باید با اطلاعات مدرسه و شماره تأییدشده شما یکسان باشد.'}</p>
     <form className="business-form" onSubmit={(event) => { event.preventDefault(); childRun(async () => { const iso = jalaliToIso(form.birthDateJalali); const age = iso ? ageAtTehranDate(iso) : null; if (age === null || age < 8 || age > 18) throw new Error('تاریخ تولد شمسی معتبر وارد کنید؛ سن فرزند باید بین ۸ تا ۱۸ سال باشد.'); const nationalId = latinDigits(form.nationalId).trim(); if (!validNationalId(nationalId)) throw new Error('کد ملی فرزند معتبر نیست.'); const payload = { firstName: form.firstName.trim(), lastName: form.lastName.trim(), nationalId, birthDateJalali: latinDigits(form.birthDateJalali).replace(/-/g, '/') }; if (childMode === 'INDEPENDENT') { await request('auth/children/register', 'POST', payload) } else { try { await request('auth/children', 'POST', payload) } catch (reason) { if (reason instanceof Error && /not found|پیدا نشد/i.test(reason.message)) throw new Error('فرزند با این مشخصات در مدرسه پیدا نشد. می‌توانید از گزینه «ثبت مستقیم فرزند (بدون مدرسه)» استفاده کنید.'); throw reason } } setForm({ firstName: '', lastName: '', nationalId: '', birthDateJalali: '' }) }, childMode === 'INDEPENDENT' ? 'فرزند با موفقیت ثبت و به حساب شما متصل شد.' : 'فرزند به حساب شما متصل شد.') }}><div className="business-grid">
-      <Field label="نام فرزند" value={form.firstName} onChange={(firstName) => setForm({ ...form, firstName })} /><Field label="نام خانوادگی" value={form.lastName} onChange={(lastName) => setForm({ ...form, lastName })} /><Field label="کد ملی فرزند" value={form.nationalId} onChange={(nationalId) => setForm({ ...form, nationalId })} /><Field label="تاریخ تولد شمسی" placeholder="۱۳۹۴/۰۱/۰۱" value={persianDigits(form.birthDateJalali)} onChange={(birthDateJalali) => setForm({ ...form, birthDateJalali })} />
+      <Field label="نام فرزند" value={form.firstName} onChange={(firstName) => setForm({ ...form, firstName })} /><Field label="نام خانوادگی" value={form.lastName} onChange={(lastName) => setForm({ ...form, lastName })} /><Field label="کد ملی فرزند" value={form.nationalId} onChange={(nationalId) => setForm({ ...form, nationalId })} /><JalaliDateField label="تاریخ تولد شمسی" value={form.birthDateJalali} onChange={(birthDateJalali) => setForm({ ...form, birthDateJalali })} minYear={currentJalaliYear() - 19} maxYear={currentJalaliYear() - 7} />
     </div><button className="business-button" disabled={busy}>{childMode === 'INDEPENDENT' ? 'ثبت و افزودن فرزند' : 'اتصال به فرزند'}</button></form>
     <div className="business-list">{children.map((child) => <button className={`business-row ${selected === child.id ? 'selected' : ''}`} key={child.id} onClick={() => setSelected(child.id)}><strong>{child.firstName} {child.lastName}</strong><span>{child.schoolName || 'مستقل / آزاد'} · {child.birthDateJalali || 'تاریخ ثبت نشده'}{!child.active && ' · غیرفعال'}</span></button>)}</div>
     {selected && <><h3>آزمون و پرداخت</h3><p>قیمت آزمون: {price === null ? 'نامشخص' : `${price.toLocaleString('fa-IR')} ریال`}</p><Field label="کد تخفیف (اختیاری)" value={discount} onChange={setDiscount} /><Action disabled={busy || !selectedChild?.active} onClick={() => childRun(() => request('assessments/payments', 'POST', { student_id: selected, ...(discount.trim() ? { discount_code: discount.trim() } : {}) }), 'درخواست پرداخت ثبت شد.')}>ایجاد پرداخت آزمون</Action>
@@ -229,6 +230,7 @@ type DiscountScope = 'SCHOOL' | 'INDIVIDUAL' | 'GLOBAL'
 interface DiscountRow {
   id: string
   code: string
+  title?: string | null
   scope: DiscountScope
   school_id?: string | null
   target_national_id?: string | null
@@ -244,7 +246,7 @@ export function AdminPanel({ busy, run }: { busy: boolean; run: Run }) {
   const [applications, setApplications] = useState<Application[]>([])
   const [organizations, setOrganizations] = useState<Organization[]>([])
   const [price, setPrice] = useState('')
-  const emptyDiscount = { code: '', scope: 'SCHOOL' as DiscountScope, school_id: '', target_national_id: '', target_mobile: '', max_uses: '', percent: '', expires_at: '', active: true }
+  const emptyDiscount = { code: '', title: '', scope: 'SCHOOL' as DiscountScope, school_id: '', target_national_id: '', target_mobile: '', max_uses: '', percent: '', expires_jalali: '', expires_time: '23:59', active: true }
   const [discount, setDiscount] = useState(emptyDiscount)
   const [editingDiscountId, setEditingDiscountId] = useState<string | null>(null)
   const [discounts, setDiscounts] = useState<DiscountRow[]>([])
@@ -279,18 +281,21 @@ export function AdminPanel({ busy, run }: { busy: boolean; run: Run }) {
     <Card title="قیمت آزمون و تخفیف"><form className="business-form" onSubmit={(event) => { event.preventDefault(); if (!price.trim() || !Number.isSafeInteger(Number(price)) || Number(price) < 0) return; adminRun(() => request('assessments/payments/admin/price', 'PUT', { amount: Number(price) }), 'قیمت آزمون ثبت شد.') }}><Field label="قیمت آزمون به ریال" type="number" value={price} onChange={setPrice} /><button className="business-button" disabled={busy || !price.trim() || !Number.isSafeInteger(Number(price)) || Number(price) < 0}>ثبت قیمت</button></form>
       <form className="business-form" onSubmit={(event) => {
         event.preventDefault()
-        if (!discount.code.trim() || !discount.percent.trim() || !Number.isInteger(Number(discount.percent)) || Number(discount.percent) < 1 || Number(discount.percent) > 100 || !discount.expires_at || Number.isNaN(Date.parse(discount.expires_at))) return
+        const expiryIsoDate = jalaliToIso(discount.expires_jalali)
+        const expiryTimestamp = expiryIsoDate ? Date.parse(`${expiryIsoDate}T${discount.expires_time || '23:59'}:00`) : Number.NaN
+        if (!discount.code.trim() || !discount.percent.trim() || !Number.isInteger(Number(discount.percent)) || Number(discount.percent) < 1 || Number(discount.percent) > 100 || !expiryIsoDate || Number.isNaN(expiryTimestamp)) return
         if (discount.scope === 'SCHOOL' && !discount.school_id) return
         if (discount.scope === 'INDIVIDUAL' && !discount.target_national_id.trim() && !discount.target_mobile.trim()) return
         const body = {
           ...(editingDiscountId ? {} : { code: discount.code.trim() }),
+          title: discount.title.trim() || null,
           scope: discount.scope,
           school_id: discount.scope === 'SCHOOL' ? discount.school_id : null,
           target_national_id: discount.scope === 'INDIVIDUAL' && discount.target_national_id.trim() ? latinDigits(discount.target_national_id).trim() : null,
           target_mobile: discount.scope === 'INDIVIDUAL' && discount.target_mobile.trim() ? latinDigits(discount.target_mobile).trim() : null,
           max_uses: discount.max_uses.trim() ? Number(discount.max_uses) : null,
           percent: Number(discount.percent),
-          expires_at: new Date(discount.expires_at).toISOString(),
+          expires_at: new Date(expiryTimestamp).toISOString(),
           active: discount.active,
         }
         adminRun(async () => {
@@ -305,19 +310,21 @@ export function AdminPanel({ busy, run }: { busy: boolean; run: Run }) {
       }}><div className="business-grid">
         <Field label="کد تخفیف" value={discount.code} onChange={(code) => setDiscount({ ...discount, code })} />
         <label className="business-field"><span>نوع تخفیف</span><select value={discount.scope} onChange={(event) => setDiscount({ ...discount, scope: event.target.value as DiscountScope })}><option value="SCHOOL">مدرسه‌ای (مخصوص یک مدرسه)</option><option value="INDIVIDUAL">فردی (کد ملی یا موبایل مشخص)</option><option value="GLOBAL">عمومی (برای همه کاربران)</option></select></label>
+        <Field label="عنوان تخفیف (اختیاری)" placeholder={discount.scope === 'GLOBAL' ? 'مثلاً کمپین نوروزی یا تخفیف افتتاحیه' : 'توضیح کوتاه (اختیاری)'} value={discount.title} onChange={(title) => setDiscount({ ...discount, title })} />
         <Field label="درصد تخفیف" type="number" value={discount.percent} onChange={(percent) => setDiscount({ ...discount, percent })} />
-        <Field label="زمان انقضا" type="datetime-local" value={discount.expires_at} onChange={(expires_at) => setDiscount({ ...discount, expires_at })} />
+        <JalaliDateField label="تاریخ انقضا (شمسی)" value={discount.expires_jalali} onChange={(expires_jalali) => setDiscount({ ...discount, expires_jalali })} minYear={currentJalaliYear()} maxYear={currentJalaliYear() + 5} />
+        <Field label="ساعت انقضا" type="time" value={discount.expires_time} onChange={(expires_time) => setDiscount({ ...discount, expires_time })} />
         {discount.scope === 'SCHOOL' && <label className="business-field"><span>مدرسه</span><select value={discount.school_id} onChange={(event) => setDiscount({ ...discount, school_id: event.target.value })}><option value="">انتخاب مدرسه</option>{organizations.filter((item) => item.kind === 'SCHOOL' && item.status === 'APPROVED').map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
-        {discount.scope === 'INDIVIDUAL' && <><Field label="کد ملی هدف (اختیاری)" value={discount.target_national_id} onChange={(target_national_id) => setDiscount({ ...discount, target_national_id })} /><Field label="موبایل والد هدف (اختیاری)" value={discount.target_mobile} onChange={(target_mobile) => setDiscount({ ...discount, target_mobile })} /></>}
+        {discount.scope === 'INDIVIDUAL' && <><Field label="کد ملی هدف (یا موبایل زیر)" value={discount.target_national_id} onChange={(target_national_id) => setDiscount({ ...discount, target_national_id })} /><Field label="موبایل والد هدف (یا کد ملی بالا)" value={discount.target_mobile} onChange={(target_mobile) => setDiscount({ ...discount, target_mobile })} /></>}
         <Field label="سقف تعداد مصرف (اختیاری)" type="number" value={discount.max_uses} onChange={(max_uses) => setDiscount({ ...discount, max_uses })} />
-      </div><div className="business-entry"><button className="business-button" disabled={busy || !discount.code.trim() || !discount.percent.trim() || !Number.isInteger(Number(discount.percent)) || Number(discount.percent) < 1 || Number(discount.percent) > 100 || !discount.expires_at || (discount.scope === 'SCHOOL' && !discount.school_id) || (discount.scope === 'INDIVIDUAL' && !discount.target_national_id.trim() && !discount.target_mobile.trim())}>{editingDiscountId ? 'ذخیره تغییرات تخفیف' : 'ثبت تخفیف'}</button>{editingDiscountId && <Action disabled={busy} onClick={() => { setEditingDiscountId(null); setDiscount(emptyDiscount) }}>انصراف از ویرایش</Action>}</div></form>
+      </div>{discount.scope === 'INDIVIDUAL' && !discount.target_national_id.trim() && !discount.target_mobile.trim() && <p className="business-note">برای تخفیف فردی، وارد کردن حداقل یکی از کد ملی هدف یا موبایل والد هدف الزامی است.</p>}<div className="business-entry"><button className="business-button" disabled={busy || !discount.code.trim() || !discount.percent.trim() || !Number.isInteger(Number(discount.percent)) || Number(discount.percent) < 1 || Number(discount.percent) > 100 || !jalaliToIso(discount.expires_jalali) || (discount.scope === 'SCHOOL' && !discount.school_id) || (discount.scope === 'INDIVIDUAL' && !discount.target_national_id.trim() && !discount.target_mobile.trim())}>{editingDiscountId ? 'ذخیره تغییرات تخفیف' : 'ثبت تخفیف'}</button>{editingDiscountId && <Action disabled={busy} onClick={() => { setEditingDiscountId(null); setDiscount(emptyDiscount) }}>انصراف از ویرایش</Action>}</div></form>
       {discounts.map((item) => {
         const scopeLabel = item.scope === 'INDIVIDUAL'
           ? `فردی (${item.target_national_id || item.target_mobile || 'نامشخص'})`
           : item.scope === 'GLOBAL'
             ? 'عمومی'
             : `مدرسه: ${organizations.find((org) => org.id === item.school_id)?.name || item.school_id}`
-        return <div className="business-entry" key={item.id}><span>{item.code} · {item.percent.toLocaleString('fa-IR')}٪ · {scopeLabel}{item.max_uses ? ` · مصرف: ${item.used_count ?? 0}/${item.max_uses}` : ''} · انقضا: {new Date(item.expires_at).toLocaleString('fa-IR')} · {item.active ? 'فعال' : 'غیرفعال'}</span><Action disabled={busy} onClick={() => { setEditingDiscountId(item.id); setDiscount({ code: item.code, scope: item.scope || 'SCHOOL', school_id: item.school_id || '', target_national_id: item.target_national_id || '', target_mobile: item.target_mobile || '', max_uses: item.max_uses ? String(item.max_uses) : '', percent: String(item.percent), expires_at: item.expires_at.slice(0, 16), active: item.active }) }}>ویرایش</Action><Action disabled={busy} onClick={() => adminRun(() => request(`assessments/payments/admin/discounts/${item.id}/toggle`, 'PATCH'), 'وضعیت کد تخفیف تغییر کرد.')}>{item.active ? 'غیرفعال‌سازی' : 'فعال‌سازی'}</Action></div>
+        return <div className="business-entry" key={item.id}><span>{item.code}{item.title ? ` (${item.title})` : ''} · {item.percent.toLocaleString('fa-IR')}٪ · {scopeLabel}{item.max_uses ? ` · مصرف: ${item.used_count ?? 0}/${item.max_uses}` : ''} · انقضا: {new Date(item.expires_at).toLocaleString('fa-IR')} · {item.active ? 'فعال' : 'غیرفعال'}</span><Action disabled={busy} onClick={() => { const parsedDate = new Date(item.expires_at); setEditingDiscountId(item.id); setDiscount({ code: item.code, title: item.title || '', scope: item.scope || 'SCHOOL', school_id: item.school_id || '', target_national_id: item.target_national_id || '', target_mobile: item.target_mobile || '', max_uses: item.max_uses ? String(item.max_uses) : '', percent: String(item.percent), expires_jalali: isoToJalali(item.expires_at.slice(0, 10)), expires_time: Number.isNaN(parsedDate.getTime()) ? '23:59' : parsedDate.toTimeString().slice(0, 5), active: item.active }) }}>ویرایش</Action><Action disabled={busy} onClick={() => adminRun(() => request(`assessments/payments/admin/discounts/${item.id}/toggle`, 'PATCH'), 'وضعیت کد تخفیف تغییر کرد.')}>{item.active ? 'غیرفعال‌سازی' : 'فعال‌سازی'}</Action></div>
       })}
     </Card></>
 }

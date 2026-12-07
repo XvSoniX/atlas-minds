@@ -36,6 +36,7 @@ class PriceInput(BaseModel):
 
 class DiscountInput(BaseModel):
     code: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    title: Optional[str] = Field(default=None, max_length=200)
     scope: Literal["SCHOOL", "INDIVIDUAL", "GLOBAL"] = "SCHOOL"
     school_id: Optional[UUID] = None
     target_national_id: Optional[str] = Field(default=None, max_length=16)
@@ -54,6 +55,7 @@ class DiscountInput(BaseModel):
 
     @model_validator(mode="after")
     def validate_scope_targets(self):
+        self.title = self.title.strip() or None if self.title else None
         self.target_national_id = normalize_digits(self.target_national_id)
         self.target_mobile = normalize_digits(self.target_mobile)
         if self.scope == "SCHOOL" and not self.school_id:
@@ -69,6 +71,7 @@ class DiscountInput(BaseModel):
 
 
 class DiscountUpdateInput(BaseModel):
+    title: Optional[str] = Field(default=None, max_length=200)
     scope: Literal["SCHOOL", "INDIVIDUAL", "GLOBAL"] = "SCHOOL"
     school_id: Optional[UUID] = None
     target_national_id: Optional[str] = Field(default=None, max_length=16)
@@ -87,6 +90,7 @@ class DiscountUpdateInput(BaseModel):
 
     @model_validator(mode="after")
     def validate_scope_targets(self):
+        self.title = self.title.strip() or None if self.title else None
         self.target_national_id = normalize_digits(self.target_national_id)
         self.target_mobile = normalize_digits(self.target_mobile)
         if self.scope == "SCHOOL" and not self.school_id:
@@ -118,6 +122,7 @@ def discount_view(item: DiscountModel) -> dict:
     return {
         "id": item.id,
         "code": item.code,
+        "title": item.title,
         "scope": item.scope,
         "school_id": item.school_id,
         "target_national_id": item.target_national_id,
@@ -225,6 +230,7 @@ async def create_discount(request: DiscountInput, user: AuthenticatedUser = Depe
             raise HTTPException(status_code=422, detail="School must exist and be approved")
     discount = DiscountModel(
         code=request.code.upper(),
+        title=request.title,
         scope=request.scope,
         school_id=str(request.school_id) if request.school_id else None,
         target_national_id=request.target_national_id,
@@ -268,6 +274,7 @@ async def update_discount(
         schools = await auth_get("/api/v1/auth/admin/organization-applications/all", credentials)
         if not isinstance(schools, list) or not any(item.get("id") == str(request.school_id) and item.get("kind") == "SCHOOL" and item.get("status") == "APPROVED" for item in schools if isinstance(item, dict)):
             raise HTTPException(status_code=422, detail="School must exist and be approved")
+    discount.title = request.title
     discount.scope = request.scope
     discount.school_id = str(request.school_id) if request.school_id else None
     discount.target_national_id = request.target_national_id

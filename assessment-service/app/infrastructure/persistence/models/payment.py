@@ -24,6 +24,7 @@ class DiscountModel(Base):
     __tablename__ = "assessment_discounts"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     code: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    title: Mapped[str | None] = mapped_column(String(200), nullable=True)
     scope: Mapped[str] = mapped_column(String(24), nullable=False, default="SCHOOL")
     school_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     target_national_id: Mapped[str | None] = mapped_column(String(16), nullable=True)
