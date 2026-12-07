@@ -1,5 +1,7 @@
 # Assessment, payment and school discounts
 
+> This describes the legacy Assessment payment API for existing records. New checkout uses the independent Payment service at `/api/v1/payments`; see [Iran Kish payment integration](irankish-payment.md).
+
 The Assessment service stores one global price in integer Iranian rials. Admin sets it with `PUT /api/v1/assessments/payments/admin/price` (`{"amount":100000}`). A parent reads it from `GET /api/v1/assessments/payments/price`. Prices are not seeded: an admin must configure one before checkout.
 
 Admin creates a code with `POST /api/v1/assessments/payments/admin/discounts`, for example `{"code":"SCHOOL50","school_id":"<school UUID>","percent":50,"expires_at":"2027-12-31T20:30:00Z"}`. The school must already be approved, expiry must include a timezone, and codes are case-insensitive. `GET /api/v1/assessments/payments/admin/discounts` lists codes. A discount is valid only for its school, until its expiry, and once per student. There is no global usage limit. Each payable amount is rounded up to the next whole rial; the server snapshots the price and percentage.

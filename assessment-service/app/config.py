@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "RS256"
     INTERNAL_SERVICE_TOKEN: str = ""
     MONOLITH_BASE_URL: str = "http://modular-monolith:8090"
+    PAYMENT_SERVICE_BASE_URL: str = "http://payment:8000"
     MOCK_PAYMENT_GATEWAY_ENABLED: bool = False
     IKC_TERMINAL_ID: str = ""
     IKC_ACCEPTOR_ID: str = ""
