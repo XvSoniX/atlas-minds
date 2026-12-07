@@ -10,4 +10,8 @@ public interface LoginService {
      * Unknown identifiers, bad passwords, and accounts that cannot sign in all fail the same way.
      */
     LoginResponseDTO login(LoginRequestDTO request);
+
+    void requestLoginOtp(String mobile);
+
+    LoginResponseDTO loginWithOtp(String mobile, String code);
 }

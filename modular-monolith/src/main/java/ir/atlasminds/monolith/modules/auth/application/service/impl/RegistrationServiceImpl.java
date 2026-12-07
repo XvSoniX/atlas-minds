@@ -14,15 +14,20 @@ import ir.atlasminds.monolith.modules.auth.persistence.repository.CredentialRepo
 import ir.atlasminds.monolith.modules.auth.persistence.repository.RoleRepository;
 import ir.atlasminds.monolith.modules.auth.persistence.repository.UserRepository;
 import ir.atlasminds.monolith.modules.auth.persistence.repository.UserRoleRepository;
+import ir.atlasminds.monolith.modules.auth.application.service.AccountStatusRules;
 import ir.atlasminds.monolith.modules.auth.application.service.IdentifierNormalizer;
+import ir.atlasminds.monolith.modules.auth.application.service.MobileOtpTokenSupport;
 import ir.atlasminds.monolith.modules.auth.application.service.RegistrationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.sql.SQLException;
 import java.time.Instant;
@@ -40,6 +45,9 @@ public class RegistrationServiceImpl implements RegistrationService {
     private final RoleRepository roleRepository;
     private final UserRoleRepository userRoleRepository;
     private final PasswordEncoder passwordEncoder;
+
+    @Autowired(required = false)
+    private MobileOtpTokenSupport otpSupport;
 
     @Override
     @Transactional
@@ -87,6 +95,43 @@ public class RegistrationServiceImpl implements RegistrationService {
         log.info("Registered user {} with identifier type {}", user.getId(), identifierType);
 
         return new RegistrationResponseDTO(user.getId(), identifier, identifierType, user.getStatus());
+    }
+
+    @Override
+    @Transactional
+    public void sendRegistrationOtp(String rawMobile) {
+        if (otpSupport == null) return;
+        String mobile = otpSupport.requireValidMobile(rawMobile);
+        if (!otpSupport.allowRate("reg:" + mobile)) {
+            throw new ir.atlasminds.monolith.modules.auth.application.exception.TooManyRequestsException();
+        }
+        CredentialEntity credential = credentialRepository
+                .findByIdentifierTypeAndIdentifier(IdentifierTypeEnum.USERNAME, mobile)
+                .orElse(null);
+        if (credential == null || Boolean.TRUE.equals(credential.getVerified()) || !AccountStatusRules.canAuthenticate(credential.getUser())) {
+            return;
+        }
+        otpSupport.issue("reg", mobile, credential.getUser());
+    }
+
+    @Override
+    @Transactional
+    public void verifyRegistrationOtp(String rawMobile, String rawCode) {
+        if (otpSupport == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Code expired or invalid");
+        }
+        String mobile = otpSupport.requireValidMobile(rawMobile);
+        UserEntity user = otpSupport.verify("reg", mobile, rawCode)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Code expired or invalid"));
+        CredentialEntity credential = credentialRepository
+                .findByIdentifierTypeAndIdentifier(IdentifierTypeEnum.USERNAME, mobile)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Code expired or invalid"));
+        credential.setVerified(true);
+        credential.assignUpdatedAt(Instant.now());
+        if (user.getStatus() == AccountStatusEnum.PENDING_VERIFICATION) {
+            user.setStatus(AccountStatusEnum.ACTIVE);
+            user.assignUpdatedAt(Instant.now());
+        }
     }
 
     private boolean isDuplicateIdentifier(DataIntegrityViolationException exception) {

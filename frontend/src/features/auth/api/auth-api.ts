@@ -37,6 +37,10 @@ async function post<T>(path: string, body: unknown): Promise<T> {
 export const authApi = {
   login: (data: LoginRequest) => post<LoginResponse>('/login', data),
   register: (data: RegisterRequest) => post<RegisterResponse>('/register', data),
+  requestRegisterOtp: (mobile: string) => post<void>('/register/otp/request', { mobile }),
+  verifyRegisterOtp: (mobile: string, code: string) => post<void>('/register/otp/verify', { mobile, code }),
+  requestLoginOtp: (mobile: string) => post<void>('/login/otp/request', { mobile }),
+  verifyLoginOtp: (mobile: string, code: string) => post<LoginResponse>('/login/otp/verify', { mobile, code }),
   refresh: (refreshToken: string) => post<RefreshResponse>('/refresh', { refreshToken }),
   logout: (refreshToken: string) => post<void>('/logout', { refreshToken }),
   forgotPassword: (email: string) => post<void>('/password/forgot', { email }),
