@@ -29,6 +29,25 @@ services:
     networks: [data]
     logging: *logging
 
+  rabbitmq:
+    image: rabbitmq:4.4.1-management
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:?Set RABBITMQ_DEFAULT_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:?Set RABBITMQ_DEFAULT_PASS}
+      RABBITMQ_DEFAULT_VHOST: atlasminds
+    volumes:
+      - server-rabbitmq:/var/lib/rabbitmq
+    mem_limit: 512m
+    healthcheck:
+      test: [ "CMD", "rabbitmq-diagnostics", "-q", "ping" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks: [ application ]
+    logging: *logging
+
   schema-bootstrap:
     build:
       context: ..
@@ -138,6 +157,7 @@ services:
 
 volumes:
   server-postgres: {}
+  server-rabbitmq: {}
 networks:
   edge: {}
   application: {internal: true}

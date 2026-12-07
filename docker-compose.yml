@@ -32,6 +32,28 @@ services:
     networks: [data]
     logging: *logging
 
+  rabbitmq:
+    image: rabbitmq:4.4.1-management
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-atlasminds}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-atlasminds-local-dev}
+      RABBITMQ_DEFAULT_VHOST: atlasminds
+    volumes:
+      - rabbitmq-dev-data:/var/lib/rabbitmq
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    mem_limit: 512m
+    healthcheck:
+      test: [ "CMD", "rabbitmq-diagnostics", "-q", "ping" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks: [ application, edge ]
+    logging: *logging
+
   test-keys:
     image: postgres:16
     entrypoint: ["/bin/sh", "-ec"]
@@ -162,6 +184,7 @@ services:
 volumes:
   monolith-dev-data: {}
   monolith-dev-keys: {}
+  rabbitmq-dev-data: {}
 networks:
   edge: {}
   application: {internal: true}
