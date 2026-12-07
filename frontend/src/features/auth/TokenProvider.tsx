@@ -38,6 +38,7 @@ interface AuthContextValue {
   user: AuthUser | null
   hasRole: (...roles: string[]) => boolean
   login: (c: Credentials) => Promise<AuthUser>
+  loginWithOtp: (mobile: string, code: string) => Promise<AuthUser>
   /** Creates the account, then signs in with the same credentials (register returns no tokens). */
   register: (c: Credentials) => Promise<AuthUser>
   logout: () => Promise<void>
@@ -72,6 +73,14 @@ export function TokenProvider({ children }: { children: ReactNode }) {
     return u
   }, [])
 
+  const loginWithOtp = useCallback(async (mobile: string, code: string) => {
+    const res = await authApi.verifyLoginOtp(mobile, code)
+    setSession(res)
+    const u = userFromAccessToken(res.accessToken)
+    if (!u) throw new Error('Invalid access token received')
+    return u
+  }, [])
+
   const register = useCallback(
     async (c: Credentials) => {
       await authApi.register(c)
@@ -92,10 +101,11 @@ export function TokenProvider({ children }: { children: ReactNode }) {
       user,
       hasRole: (...roles) => !!user && roles.some((r) => user.roles.includes(r.replace(/^ROLE_/, ''))),
       login,
+      loginWithOtp,
       register,
       logout,
     }),
-    [bootstrapped, user, login, register, logout],
+    [bootstrapped, user, login, loginWithOtp, register, logout],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

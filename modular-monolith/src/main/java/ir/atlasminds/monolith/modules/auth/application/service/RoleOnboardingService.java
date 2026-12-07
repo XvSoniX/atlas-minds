@@ -113,9 +113,16 @@ public class RoleOnboardingService {
         if (mobile == null) {
             mobile = registeredMobile(userId);
         }
+        final String resolvedMobile = mobile;
+        boolean alreadyVerified = resolvedMobile != null && credentials != null && credentials.findByUser_Id(userId).stream()
+                .anyMatch(c -> c.getIdentifierType() == IdentifierTypeEnum.USERNAME
+                        && resolvedMobile.equals(c.getIdentifier())
+                        && Boolean.TRUE.equals(c.getVerified()));
         if (!java.util.Objects.equals(mobile, application.getMobile())) {
-            application.setMobileVerified(false);
+            application.setMobileVerified(alreadyVerified);
             challenges.deleteById(application.getId());
+        } else if (alreadyVerified) {
+            application.setMobileVerified(true);
         }
         application.setFirstName(clean(draft.firstName(), 100));
         application.setLastName(clean(draft.lastName(), 100));
