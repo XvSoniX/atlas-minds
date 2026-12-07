@@ -66,8 +66,11 @@ class PaymentAttemptModel(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     payment_id: Mapped[str] = mapped_column(ForeignKey("assessment_payments.id"), nullable=False, index=True)
     provider: Mapped[str] = mapped_column(String(40), nullable=False)
+    request_id: Mapped[str | None] = mapped_column(String(20))
+    token_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     provider_transaction_id: Mapped[str | None] = mapped_column(String(128))
     provider_reference_id: Mapped[str | None] = mapped_column(String(128))
+    provider_trace_id: Mapped[str | None] = mapped_column(String(6))
     amount: Mapped[int] = mapped_column(BigInteger, nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False, default="IRR")
     status: Mapped[str] = mapped_column(String(24), nullable=False)
@@ -75,6 +78,7 @@ class PaymentAttemptModel(Base):
     finalized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __table_args__ = (
         UniqueConstraint("provider", "provider_transaction_id", name="uq_payment_attempt_provider_transaction"),
+        UniqueConstraint("request_id", name="uq_payment_attempt_request_id"),
         CheckConstraint("amount > 0", name="ck_payment_attempt_amount_positive"),
     )
 
