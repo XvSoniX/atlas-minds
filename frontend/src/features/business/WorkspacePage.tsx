@@ -156,9 +156,9 @@ function ParentPanel({ children, busy, run, navigate }: { children: Student[]; b
     const [schoolList, transferList, mobileList] = await Promise.all([request<typeof schools>('auth/schools'), request<Transfer[]>('auth/children/transfers'), request<typeof mobiles>('auth/children/mobile-changes')])
     setSchools(schoolList); setTransfers(transferList); setMobiles(mobileList)
   }, [])
-  useEffect(() => { reload().catch((error: Error) => setPanelError(error.message)); request<{ amount: number }>('assessments/payments/price').then((result) => setPrice(result.amount)).catch((error: Error) => setPanelError(error.message)) }, [reload])
+  useEffect(() => { reload().catch((error: Error) => setPanelError(error.message)); request<{ amount: number }>('payments/price').then((result) => setPrice(result.amount)).catch((error: Error) => setPanelError(error.message)) }, [reload])
   const loadChild = useCallback(async (id: string) => {
-    const [paymentList, sessionList] = await Promise.all([request<Payment[]>(`assessments/payments/children/${id}`), request<Session[]>(`assessments/children/${id}`)])
+    const [paymentList, sessionList] = await Promise.all([request<Payment[]>(`payments/children/${id}`), request<Session[]>(`assessments/children/${id}`)])
     setPayments(paymentList); setSessions(sessionList)
   }, [])
   useEffect(() => { if (selected) loadChild(selected).catch((error: Error) => setPanelError(error.message)); else { setPayments([]); setSessions([]) } }, [selected, loadChild])
@@ -292,9 +292,9 @@ export function AdminPanel({ busy, run }: { busy: boolean; run: Run }) {
     if (roles.status === 'rejected' || orgs.status === 'rejected' || studs.status === 'rejected') throw new Error('دریافت بخشی از اطلاعات مدیریت ناموفق بود؛ صفحه را دوباره بارگذاری کنید.')
   }, [])
   useEffect(() => { load().catch((reason: Error) => setError(reason.message)).finally(() => setLoading(false)) }, [load])
-  const loadDiscounts = useCallback(async () => { setDiscounts(await request<typeof discounts>('assessments/payments/admin/discounts')) }, [])
+  const loadDiscounts = useCallback(async () => { setDiscounts(await request<typeof discounts>('payments/admin/discounts')) }, [])
   useEffect(() => { loadDiscounts().catch((reason: Error) => setError(reason.message)) }, [loadDiscounts])
-  useEffect(() => { request<{ amount: number }>('assessments/payments/admin/price').then((result) => setPrice(String(result.amount))).catch((reason: Error) => setError(reason.message)) }, [])
+  useEffect(() => { request<{ amount: number }>('payments/admin/price').then((result) => setPrice(String(result.amount))).catch((reason: Error) => setError(reason.message)) }, [])
   const adminRun = (operation: () => Promise<unknown>, message?: string) => void run(async () => { await operation(); try { await load(); await loadDiscounts() } catch { setError('عملیات ثبت شد، اما دریافت اطلاعات تازه ناموفق بود؛ صفحه را دوباره بارگذاری کنید.') } }, message)
   const review = (path: string, decision: string) => {
     const note = decision === 'APPROVED' ? '' : window.prompt('دلیل یا توضیح بررسی را وارد کنید')

@@ -399,7 +399,7 @@ async def test_child_bridge_rejects_mismatched_identity(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_school_discount_payment_failure_success_and_single_use(test_client, seeded_data, monkeypatch):
+async def test_school_discount_payment_failure_success_and_single_use(test_client, seeded_data, db_session, monkeypatch):
     from datetime import timedelta
     from app.config import settings
 
@@ -435,17 +435,97 @@ async def test_school_discount_payment_failure_success_and_single_use(test_clien
     assert failed.status_code == 201 and failed.json()["amount"] == 500
     failed_result = await client.post(f"/api/v1/assessments/payments/{failed.json()['id']}/mock-result", json={"success": False})
     assert failed_result.json()["status"] == "FAILED"
+    failed_attempts = await client.get(f"/api/v1/assessments/payments/{failed.json()['id']}/attempts")
+    assert failed_attempts.status_code == 200 and [item["status"] for item in failed_attempts.json()] == ["FAILED"]
     paid = await client.post("/api/v1/assessments/payments", json=payload)
     assert paid.status_code == 201
     success = await client.post(f"/api/v1/assessments/payments/{paid.json()['id']}/mock-result", json={"success": True})
     assert success.json()["status"] == "PAID"
+    paid_attempts = await client.get(f"/api/v1/assessments/payments/{paid.json()['id']}/attempts")
+    assert paid_attempts.status_code == 200 and [item["status"] for item in paid_attempts.json()] == ["VERIFIED"]
+    from app.infrastructure.persistence.models.payment import PaymentEventModel
+    from sqlalchemy import select
+    events = (await db_session.scalars(select(PaymentEventModel.event_type).where(
+        PaymentEventModel.payment_id == paid.json()["id"]).order_by(PaymentEventModel.created_at))).all()
+    assert set(events) == {"ORDER_CREATED", "ATTEMPT_CREATED", "PAYMENT_VERIFIED"}
     assert (await client.post("/api/v1/assessments/payments", json=payload)).status_code == 409
     start = await client.post("/api/v1/assessments/start", json={
         "student_id": child_id, "payment_id": paid.json()["id"], "profile_code": profile.code})
     assert start.status_code == 201
+    events = (await db_session.scalars(select(PaymentEventModel.event_type).where(
+        PaymentEventModel.payment_id == paid.json()["id"]))).all()
+    assert "ASSESSMENT_STARTED" in events
     again = await client.post("/api/v1/assessments/start", json={
         "student_id": child_id, "payment_id": paid.json()["id"], "profile_code": profile.code})
     assert again.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_irankish_start_callback_verifies_before_marking_paid(test_client, seeded_data, db_session, monkeypatch):
+    from datetime import timedelta
+    from app.config import settings
+    from app.application.irankish_gateway import KishToken
+
+    client, user = test_client
+    child_id = "11111111-1111-4111-8111-111111111111"
+    school = "22222222-2222-4222-8222-222222222222"
+
+    async def child_context(student_id, credentials):
+        return {"studentId": student_id, "age": 15, "schoolId": school, "schoolName": "School"}
+
+    async def make_token(amount, request_id):
+        assert amount == 1000 and len(request_id) == 20
+        return KishToken("IKC-TOKEN-1", datetime.now(timezone.utc) + timedelta(minutes=10))
+
+    confirmations = []
+
+    async def confirm(token, reference, trace, amount):
+        confirmations.append((token, reference, trace, amount))
+
+    monkeypatch.setattr("app.api.v1.endpoints.payments.child_context", child_context)
+    monkeypatch.setattr("app.api.v1.endpoints.payments.ikc.configured", lambda: True)
+    monkeypatch.setattr("app.api.v1.endpoints.payments.ikc.make_token", make_token)
+    monkeypatch.setattr("app.api.v1.endpoints.payments.ikc.confirm", confirm)
+    monkeypatch.setattr(settings, "IKC_ACCEPTOR_ID", "123456789012345")
+    monkeypatch.setattr(settings, "IKC_RETURN_URL", "https://example.test/workspace")
+    user["roles"] = ["ROLE_ADMIN"]
+    assert (await client.put("/api/v1/assessments/payments/admin/price", json={"amount": 1000})).status_code == 200
+    user["roles"] = ["ROLE_PARENT"]
+    order = await client.post("/api/v1/assessments/payments", json={"student_id": child_id})
+    assert order.status_code == 201
+    payment_id = order.json()["id"]
+    started = await client.post(f"/api/v1/assessments/payments/{payment_id}/irankish/start")
+    assert started.status_code == 200 and started.json()["method"] == "POST"
+    assert started.json()["field"] == "tokenIdentity"
+    assert (await client.post(f"/api/v1/assessments/payments/{payment_id}/irankish/start")).json()["token"] == "IKC-TOKEN-1"
+    attempt = (await client.get(f"/api/v1/assessments/payments/{payment_id}/attempts")).json()[0]
+    assert attempt["status"] == "TOKENIZED"
+    callback = {"token": "IKC-TOKEN-1", "RequestId": "wrong", "acceptorId": settings.IKC_ACCEPTOR_ID,
+                "responseCode": "00", "amount": "1000", "retrievalReferenceNumber": "123456789012",
+                "systemTraceAuditNumber": "123456"}
+    assert (await client.post("/api/v1/assessments/payments/callback/irankish", data=callback)).status_code == 303
+    assert (await client.get(f"/api/v1/assessments/payments/{payment_id}")).json()["status"] == "PENDING"
+    assert confirmations == []
+    from app.infrastructure.persistence.models.payment import PaymentAttemptModel
+    from sqlalchemy import select
+    stored = await db_session.scalar(select(PaymentAttemptModel).where(PaymentAttemptModel.id == attempt["id"]))
+    async def mismatched_inquiry(token, request_id):
+        return {"status": True, "responseCode": "00", "result": {
+            "requestId": stored.request_id, "terminalId": "02000001", "acceptorId": settings.IKC_ACCEPTOR_ID,
+            "amount": 999, "responseCode": "00", "tokenIdentity": token}}
+
+    monkeypatch.setattr("app.api.v1.endpoints.payments.ikc.inquire", mismatched_inquiry)
+    inquiry = await client.post(f"/api/v1/assessments/payments/{payment_id}/irankish/reconcile")
+    assert inquiry.status_code == 200 and inquiry.json()["status"] == "PENDING"
+    callback["RequestId"] = stored.request_id
+    result = await client.post("/api/v1/assessments/payments/callback/irankish", data=callback)
+    assert result.status_code == 303 and "status=paid" in result.headers["location"]
+    assert confirmations == [("IKC-TOKEN-1", "123456789012", "123456", 1000)]
+    assert (await client.get(f"/api/v1/assessments/payments/{payment_id}")).json()["status"] == "PAID"
+    assert (await client.post("/api/v1/assessments/payments/callback/irankish", data=callback)).status_code == 303
+    assert len(confirmations) == 1
+    stored = await db_session.get(PaymentAttemptModel, attempt["id"])
+    assert stored.provider_reference_id == "123456789012" and stored.provider_trace_id == "123456"
 
 
 @pytest.mark.asyncio

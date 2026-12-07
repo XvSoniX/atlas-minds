@@ -32,6 +32,28 @@ services:
     networks: [data]
     logging: *logging
 
+  rabbitmq:
+    image: rabbitmq:4.4.1-management
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-atlasminds}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-atlasminds-local-dev}
+      RABBITMQ_DEFAULT_VHOST: atlasminds
+    volumes:
+      - rabbitmq-dev-data:/var/lib/rabbitmq
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    mem_limit: 512m
+    healthcheck:
+      test: [ "CMD", "rabbitmq-diagnostics", "-q", "ping" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks: [ application, edge ]
+    logging: *logging
+
   test-keys:
     image: postgres:16
     entrypoint: ["/bin/sh", "-ec"]
@@ -118,6 +140,7 @@ services:
       EUREKA_ENABLED: "false"
       APP_ENV: dev
       INTERNAL_SERVICE_TOKEN: "${ASSESSMENT_SYNC_TOKEN:-local-development-review-sync}"
+      PAYMENT_SERVICE_BASE_URL: http://payment:8000
       MOCK_PAYMENT_GATEWAY_ENABLED: "true"
       DB_POOL_SIZE: "4"
       DB_MAX_OVERFLOW: "2"
@@ -133,6 +156,52 @@ services:
       start_period: 180s
     ports:
       - "${ATLAS_BIND:-0.0.0.0}:${ATLAS_ASSESSMENT_PORT:-8411}:8000"
+    networks: [edge, application, data]
+    logging: *logging
+
+  payment-db-bootstrap:
+    image: postgres:16
+    entrypoint: ["sh", "/bootstrap-db.sh"]
+    environment:
+      POSTGRES_OWNER_PASSWORD: dev-only-owner
+      PAYMENT_DB_PASSWORD: dev-only-payment
+    volumes:
+      - ./payment-service/bootstrap-db.sh:/bootstrap-db.sh:ro
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [data]
+    logging: *logging
+
+  payment:
+    build: ./payment-service
+    restart: unless-stopped
+    environment:
+      APP_ENV: dev
+      DATABASE_URL: postgresql+asyncpg://phase9_payment:dev-only-payment@postgres:5432/atlasminds_payment
+      JWT_PUBLIC_KEY_PATH: /run/secrets/public.pem
+      MONOLITH_BASE_URL: http://modular-monolith:8090
+      ASSESSMENT_BASE_URL: http://assessment:8000
+      INTERNAL_SERVICE_TOKEN: "${ASSESSMENT_SYNC_TOKEN:-local-development-review-sync}"
+      MOCK_PAYMENT_GATEWAY_ENABLED: "true"
+      IKC_TERMINAL_ID: ${IKC_TERMINAL_ID:-}
+      IKC_ACCEPTOR_ID: ${IKC_ACCEPTOR_ID:-}
+      IKC_PASS_PHRASE: ${IKC_PASS_PHRASE:-}
+      IKC_PUBLIC_KEY_PEM: ${IKC_PUBLIC_KEY_PEM:-}
+      IKC_CALLBACK_URL: ${IKC_CALLBACK_URL:-}
+      IKC_RETURN_URL: ${IKC_RETURN_URL:-}
+    volumes: ["monolith-dev-keys:/run/secrets:ro"]
+    depends_on:
+      payment-db-bootstrap: {condition: service_completed_successfully}
+      test-keys: {condition: service_completed_successfully}
+      assessment: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    ports:
+      - "${ATLAS_BIND:-0.0.0.0}:${ATLAS_PAYMENT_PORT:-8413}:8000"
     networks: [edge, application, data]
     logging: *logging
 
@@ -155,6 +224,7 @@ services:
     depends_on:
       modular-monolith: {condition: service_healthy}
       assessment: {condition: service_healthy}
+      payment: {condition: service_healthy}
       frontend: {condition: service_started}
     networks: [edge, application]
     logging: *logging
@@ -162,6 +232,7 @@ services:
 volumes:
   monolith-dev-data: {}
   monolith-dev-keys: {}
+  rabbitmq-dev-data: {}
 networks:
   edge: {}
   application: {internal: true}

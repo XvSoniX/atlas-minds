@@ -9,7 +9,7 @@ import httpx
 from app.config import settings
 from app.infrastructure.persistence.database import get_db_session
 from app.infrastructure.persistence.models.session import AssessmentSessionModel
-from app.infrastructure.persistence.models.payment import AssessmentPaymentModel
+from app.infrastructure.persistence.models.payment import AssessmentPaymentModel, PaymentEventModel
 from app.infrastructure.persistence.repositories.session_repo import AssessmentSessionRepository
 from app.infrastructure.security.jwt import require_role, require_any_role, AuthenticatedUser, security_scheme
 from fastapi.security import HTTPAuthorizationCredentials
@@ -235,7 +235,16 @@ async def start_assessment(
         result = await orchestrator.start_assessment(command)
         payment.session_id = result.session_id
         payment.status = "STARTED"
+        db.add(PaymentEventModel(payment_id=payment.id, event_type="ASSESSMENT_STARTED"))
         await db.commit()
+        if settings.INTERNAL_SERVICE_TOKEN:
+            try:
+                async with httpx.AsyncClient(timeout=3.0) as client:
+                    await client.post(f"{settings.PAYMENT_SERVICE_BASE_URL.rstrip('/')}/api/v1/payments/internal/{payment.id}/started",
+                                      json={"session_id": result.session_id},
+                                      headers={"X-Internal-Service-Token": settings.INTERNAL_SERVICE_TOKEN})
+            except httpx.HTTPError:
+                pass  # The Assessment database remains authoritative for consumed grants.
         return result
     except Exception as e:
         await db.rollback()

@@ -1,13 +1,13 @@
 """Support independent students (nullable school) and 3-scope flexible discounts.
 
 Revision ID: e5f6a7b8c9d0
-Revises: ea03d429a518
+Revises: a6b7c8d9e0f1
 """
 from alembic import op
 import sqlalchemy as sa
 
 revision = "e5f6a7b8c9d0"
-down_revision = "ea03d429a518"
+down_revision = "a6b7c8d9e0f1"
 branch_labels = None
 depends_on = None
 

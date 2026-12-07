@@ -29,6 +29,25 @@ services:
     networks: [data]
     logging: *logging
 
+  rabbitmq:
+    image: rabbitmq:4.4.1-management
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:?Set RABBITMQ_DEFAULT_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:?Set RABBITMQ_DEFAULT_PASS}
+      RABBITMQ_DEFAULT_VHOST: atlasminds
+    volumes:
+      - server-rabbitmq:/var/lib/rabbitmq
+    mem_limit: 512m
+    healthcheck:
+      test: [ "CMD", "rabbitmq-diagnostics", "-q", "ping" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks: [ application ]
+    logging: *logging
+
   schema-bootstrap:
     build:
       context: ..
@@ -107,6 +126,7 @@ services:
       JWT_ISSUER: ${JWT_ISSUER:?Set JWT_ISSUER}
       JWT_AUDIENCE: ${JWT_AUDIENCE:?Set JWT_AUDIENCE}
       INTERNAL_SERVICE_TOKEN: ${ASSESSMENT_SYNC_TOKEN:?Set ASSESSMENT_SYNC_TOKEN}
+      PAYMENT_SERVICE_BASE_URL: http://payment:8000
       MONOLITH_BASE_URL: http://modular-monolith:8090
       MOCK_PAYMENT_GATEWAY_ENABLED: "false"
       EUREKA_ENABLED: "false"
@@ -127,6 +147,54 @@ services:
     networks: [edge, application, data]
     logging: *logging
 
+  payment-db-bootstrap:
+    image: postgres:16
+    entrypoint: ["sh", "/bootstrap-db.sh"]
+    environment:
+      POSTGRES_OWNER_PASSWORD: ${POSTGRES_OWNER_PASSWORD:?Set POSTGRES_OWNER_PASSWORD}
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?Set PAYMENT_DB_PASSWORD}
+    volumes:
+      - ../payment-service/bootstrap-db.sh:/bootstrap-db.sh:ro
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [data]
+    logging: *logging
+
+  payment:
+    build: ../payment-service
+    restart: unless-stopped
+    environment:
+      APP_ENV: prod
+      DATABASE_URL: postgresql+asyncpg://phase9_payment:${PAYMENT_DB_PASSWORD:?Set PAYMENT_DB_PASSWORD}@postgres:5432/atlasminds_payment
+      JWT_PUBLIC_KEY_PATH: /run/secrets/public.pem
+      JWT_ISSUER: ${JWT_ISSUER:?Set JWT_ISSUER}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:?Set JWT_AUDIENCE}
+      MONOLITH_BASE_URL: http://modular-monolith:8090
+      ASSESSMENT_BASE_URL: http://assessment:8000
+      INTERNAL_SERVICE_TOKEN: ${ASSESSMENT_SYNC_TOKEN:?Set ASSESSMENT_SYNC_TOKEN}
+      MOCK_PAYMENT_GATEWAY_ENABLED: "false"
+      IKC_TERMINAL_ID: ${IKC_TERMINAL_ID:-}
+      IKC_ACCEPTOR_ID: ${IKC_ACCEPTOR_ID:-}
+      IKC_PASS_PHRASE: ${IKC_PASS_PHRASE:-}
+      IKC_PUBLIC_KEY_PEM: ${IKC_PUBLIC_KEY_PEM:-}
+      IKC_CALLBACK_URL: ${IKC_CALLBACK_URL:-}
+      IKC_RETURN_URL: ${IKC_RETURN_URL:-}
+    volumes:
+      - ./keys/public.pem:/run/secrets/public.pem:ro
+    depends_on:
+      payment-db-bootstrap: {condition: service_completed_successfully}
+      assessment: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    ports:
+      - "${ATLAS_BIND:-0.0.0.0}:${ATLAS_PAYMENT_PORT:-8413}:8000"
+    networks: [edge, application, data]
+    logging: *logging
+
   frontend:
     build: ../frontend
     restart: unless-stopped
@@ -138,6 +206,7 @@ services:
 
 volumes:
   server-postgres: {}
+  server-rabbitmq: {}
 networks:
   edge: {}
   application: {internal: true}
