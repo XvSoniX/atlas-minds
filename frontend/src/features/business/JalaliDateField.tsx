@@ -66,7 +66,7 @@ export function JalaliDateField({
   return (
     <div className="business-field">
       <span>{label}</span>
-      <div style={{ display: 'grid', gridTemplateColumns: '0.9fr 1.35fr 1.1fr', gap: '0.45rem' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1.05fr 1.4fr 1.15fr', gap: '0.45rem' }}>
         <select aria-label={`${label} - روز`} value={day} onChange={(e) => update(year, month, e.target.value)}>
           <option value="">روز</option>
           {days.map((d) => (
