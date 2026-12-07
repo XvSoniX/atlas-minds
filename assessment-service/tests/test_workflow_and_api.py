@@ -399,7 +399,7 @@ async def test_child_bridge_rejects_mismatched_identity(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_school_discount_payment_failure_success_and_single_use(test_client, seeded_data, monkeypatch):
+async def test_school_discount_payment_failure_success_and_single_use(test_client, seeded_data, db_session, monkeypatch):
     from datetime import timedelta
     from app.config import settings
 
@@ -435,14 +435,26 @@ async def test_school_discount_payment_failure_success_and_single_use(test_clien
     assert failed.status_code == 201 and failed.json()["amount"] == 500
     failed_result = await client.post(f"/api/v1/assessments/payments/{failed.json()['id']}/mock-result", json={"success": False})
     assert failed_result.json()["status"] == "FAILED"
+    failed_attempts = await client.get(f"/api/v1/assessments/payments/{failed.json()['id']}/attempts")
+    assert failed_attempts.status_code == 200 and [item["status"] for item in failed_attempts.json()] == ["FAILED"]
     paid = await client.post("/api/v1/assessments/payments", json=payload)
     assert paid.status_code == 201
     success = await client.post(f"/api/v1/assessments/payments/{paid.json()['id']}/mock-result", json={"success": True})
     assert success.json()["status"] == "PAID"
+    paid_attempts = await client.get(f"/api/v1/assessments/payments/{paid.json()['id']}/attempts")
+    assert paid_attempts.status_code == 200 and [item["status"] for item in paid_attempts.json()] == ["VERIFIED"]
+    from app.infrastructure.persistence.models.payment import PaymentEventModel
+    from sqlalchemy import select
+    events = (await db_session.scalars(select(PaymentEventModel.event_type).where(
+        PaymentEventModel.payment_id == paid.json()["id"]).order_by(PaymentEventModel.created_at))).all()
+    assert set(events) == {"ORDER_CREATED", "ATTEMPT_CREATED", "PAYMENT_VERIFIED"}
     assert (await client.post("/api/v1/assessments/payments", json=payload)).status_code == 409
     start = await client.post("/api/v1/assessments/start", json={
         "student_id": child_id, "payment_id": paid.json()["id"], "profile_code": profile.code})
     assert start.status_code == 201
+    events = (await db_session.scalars(select(PaymentEventModel.event_type).where(
+        PaymentEventModel.payment_id == paid.json()["id"]))).all()
+    assert "ASSESSMENT_STARTED" in events
     again = await client.post("/api/v1/assessments/start", json={
         "student_id": child_id, "payment_id": paid.json()["id"], "profile_code": profile.code})
     assert again.status_code == 409

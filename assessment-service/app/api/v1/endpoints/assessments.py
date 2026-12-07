@@ -9,7 +9,7 @@ import httpx
 from app.config import settings
 from app.infrastructure.persistence.database import get_db_session
 from app.infrastructure.persistence.models.session import AssessmentSessionModel
-from app.infrastructure.persistence.models.payment import AssessmentPaymentModel
+from app.infrastructure.persistence.models.payment import AssessmentPaymentModel, PaymentEventModel
 from app.infrastructure.persistence.repositories.session_repo import AssessmentSessionRepository
 from app.infrastructure.security.jwt import require_role, require_any_role, AuthenticatedUser, security_scheme
 from fastapi.security import HTTPAuthorizationCredentials
@@ -233,6 +233,7 @@ async def start_assessment(
         result = await orchestrator.start_assessment(command)
         payment.session_id = result.session_id
         payment.status = "STARTED"
+        db.add(PaymentEventModel(payment_id=payment.id, event_type="ASSESSMENT_STARTED"))
         await db.commit()
         return result
     except Exception as e:

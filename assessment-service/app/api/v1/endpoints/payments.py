@@ -13,7 +13,7 @@ from app.api.v1.endpoints.assessments import auth_get, child_context
 from app.application.payment_gateway import DevelopmentPaymentGateway
 from app.config import settings
 from app.infrastructure.persistence.database import get_db_session
-from app.infrastructure.persistence.models.payment import AssessmentPaymentModel, AssessmentPriceModel, DiscountModel, DiscountRedemptionModel
+from app.infrastructure.persistence.models.payment import AssessmentPaymentModel, AssessmentPriceModel, DiscountModel, DiscountRedemptionModel, PaymentAttemptModel, PaymentEventModel
 from app.infrastructure.persistence.repositories.profile_repo import AssessmentProfileRepository
 from app.infrastructure.persistence.repositories.question_repo import QuestionRepository
 from app.infrastructure.security.jwt import AuthenticatedUser, require_role, security_scheme
@@ -166,8 +166,10 @@ async def create_payment(request: PaymentInput, user: AuthenticatedUser = Depend
         discount_id=discount.id if discount else None, discount_percent=percent, status="PENDING")
     db.add(payment)
     await db.flush()
+    db.add(PaymentEventModel(payment_id=payment.id, event_type="ORDER_CREATED"))
     if payment.amount == 0:
         await mark_paid(db, payment, child["schoolId"])
+        db.add(PaymentEventModel(payment_id=payment.id, event_type="PAID_WITH_DISCOUNT"))
     await db.commit()
     return payment_view(payment)
 
@@ -191,6 +193,21 @@ async def child_payments(student_id: UUID, user: AuthenticatedUser = Depends(req
     return [payment_view(payment) for payment in payments]
 
 
+@router.get("/{payment_id}/attempts")
+async def payment_attempts(payment_id: UUID, user: AuthenticatedUser = Depends(require_role("PARENT")),
+                           credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme), db: AsyncSession = Depends(get_db_session)):
+    payment = await db.get(AssessmentPaymentModel, str(payment_id))
+    if not payment:
+        raise HTTPException(status_code=404, detail="Payment not found")
+    await child_context(payment.student_id, credentials)
+    attempts = (await db.scalars(select(PaymentAttemptModel).where(
+        PaymentAttemptModel.payment_id == payment.id).order_by(PaymentAttemptModel.created_at.asc()))).all()
+    return [{"id": item.id, "provider": item.provider, "status": item.status,
+             "amount": item.amount, "currency": item.currency,
+             "reference_id": item.provider_reference_id,
+             "created_at": item.created_at, "finalized_at": item.finalized_at} for item in attempts]
+
+
 @router.post("/{payment_id}/mock-result")
 async def mock_result(payment_id: UUID, request: MockResult, user: AuthenticatedUser = Depends(require_role("PARENT")),
                       credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme), db: AsyncSession = Depends(get_db_session)):
@@ -202,10 +219,21 @@ async def mock_result(payment_id: UUID, request: MockResult, user: Authenticated
     child = await child_context(payment.student_id, credentials)
     if payment.status != "PENDING":
         raise HTTPException(status_code=409, detail="Payment is already finalized")
+    attempt = PaymentAttemptModel(payment_id=payment.id, provider="development", amount=payment.amount,
+                                  currency="IRR", status="PENDING")
+    db.add(attempt)
+    await db.flush()
+    db.add(PaymentEventModel(payment_id=payment.id, attempt_id=attempt.id, event_type="ATTEMPT_CREATED"))
     if DevelopmentPaymentGateway().resolve(request.success):
         await mark_paid(db, payment, child["schoolId"])
+        attempt.status = "VERIFIED"
+        event_type = "PAYMENT_VERIFIED"
     else:
         payment.status = "FAILED"
+        attempt.status = "FAILED"
+        event_type = "PAYMENT_FAILED"
         await db.flush()
+    attempt.finalized_at = datetime.now(timezone.utc)
+    db.add(PaymentEventModel(payment_id=payment.id, attempt_id=attempt.id, event_type=event_type))
     await db.commit()
     return payment_view(payment)

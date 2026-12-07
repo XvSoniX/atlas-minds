@@ -3,7 +3,7 @@ from app.infrastructure.persistence.models.profile import AssessmentProfileModel
 from app.infrastructure.persistence.models.session import AssessmentSessionModel, AssessmentResponseModel
 from app.infrastructure.persistence.models.snapshot import AbilitySnapshotModel
 from app.infrastructure.persistence.models.report import AssessmentReportModel
-from app.infrastructure.persistence.models.payment import AssessmentPriceModel, DiscountModel, AssessmentPaymentModel, DiscountRedemptionModel
+from app.infrastructure.persistence.models.payment import AssessmentPriceModel, DiscountModel, AssessmentPaymentModel, DiscountRedemptionModel, PaymentAttemptModel, PaymentEventModel
 from app.simulation.persistence.models import SimulationRunModel, SimulationParticipantResultModel
 from app.evaluation.persistence.models import (
     EvaluationRunModel,
