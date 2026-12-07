@@ -56,6 +56,13 @@ public class StudentFamilyController {
     public StudentFamilyService.StudentView link(@AuthenticationPrincipal Jwt jwt, @RequestBody StudentFamilyService.Link request) {
         return service.link(user(jwt), request);
     }
+    @PostMapping("/children/register")
+    public StudentFamilyService.StudentView registerIndependent(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestBody StudentFamilyService.ParentStudentRegistration request
+    ) {
+        return service.registerByParent(user(jwt), request);
+    }
     @GetMapping("/children")
     public List<StudentFamilyService.StudentView> children(@AuthenticationPrincipal Jwt jwt) { return service.children(user(jwt)); }
     @GetMapping("/admin/parents/{parentId}/children")
@@ -63,6 +70,13 @@ public class StudentFamilyController {
     @PostMapping("/admin/parents/{parentId}/children")
     public StudentFamilyService.StudentView adminLink(@PathVariable UUID parentId, @RequestBody StudentFamilyService.Link request) {
         return service.link(parentId, request);
+    }
+    @PostMapping("/admin/parents/{parentId}/children/register")
+    public StudentFamilyService.StudentView adminRegisterIndependent(
+            @PathVariable UUID parentId,
+            @RequestBody StudentFamilyService.ParentStudentRegistration request
+    ) {
+        return service.registerByParent(parentId, request);
     }
     @GetMapping("/admin/parents/{parentId}/children/{studentId}/assessment-entry")
     public StudentFamilyService.AssessmentEntry adminAssessmentEntry(@PathVariable UUID parentId, @PathVariable UUID studentId) {

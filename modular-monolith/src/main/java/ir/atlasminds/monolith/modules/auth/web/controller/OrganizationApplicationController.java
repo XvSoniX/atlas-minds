@@ -52,6 +52,15 @@ public class OrganizationApplicationController {
     public OrganizationApplicationService.View review(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody Review review) {
         return service.review(UUID.fromString(jwt.getSubject()), id, review.decision(), review.note());
     }
+    @PutMapping("/admin/organization-applications/{id}")
+    public OrganizationApplicationService.View adminUpdate(@PathVariable UUID id, @RequestBody OrganizationApplicationService.Draft draft) {
+        return service.adminUpdate(id, draft);
+    }
+    @DeleteMapping("/admin/organization-applications/{id}")
+    public ResponseEntity<Void> adminDelete(@PathVariable UUID id) {
+        service.adminDelete(id);
+        return ResponseEntity.noContent().build();
+    }
     @GetMapping("/admin/organization-applications/{id}/document")
     public ResponseEntity<byte[]> document(@PathVariable UUID id) {
         var document = service.reviewDocument(id);

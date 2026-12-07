@@ -1,46 +1,48 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { latinDigits } from '@/lib/jalali-date'
 import { AuthLayout } from '../components/AuthLayout'
-import { FormError, IdentifierFields, PasswordField } from '../components/fields'
+import { Field, FormError, PasswordField } from '../components/fields'
 import { AuthApiError } from '../lib/errors'
-import { NEW_PASSWORD_MIN, validateIdentifier, validatePassword } from '../lib/validation'
+import { NEW_PASSWORD_MIN, validatePassword } from '../lib/validation'
 import { homeForRoles } from '../guards'
 import { useAuth } from '../TokenProvider'
-import type { IdentifierType } from '../types'
 
 export function RegisterPage() {
   const { register } = useAuth()
   const navigate = useNavigate()
-  const [identifierType, setType] = useState<IdentifierType>('USERNAME')
-  const [identifier, setIdentifier] = useState('')
+  const [mobile, setMobile] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
-  const [errors, setErrors] = useState<{ identifier?: string; password?: string; confirm?: string }>({})
+  const [errors, setErrors] = useState<{ mobile?: string; password?: string; confirm?: string }>({})
   const [formError, setFormError] = useState<string>()
   const [busy, setBusy] = useState(false)
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
+    const normalizedMobile = latinDigits(mobile.trim())
     const next = {
-      identifier: validateIdentifier(identifier, identifierType),
+      mobile: /^09\d{9}$/.test(normalizedMobile)
+        ? undefined
+        : 'شماره موبایل معتبر وارد کنید (مثلاً ۰۹۱۲۳۴۵۶۷۸۹).',
       password: validatePassword(password, { min: NEW_PASSWORD_MIN }),
       confirm: password !== confirm ? 'تکرار رمز عبور با رمز عبور یکسان نیست.' : undefined,
     }
     setErrors(next)
     setFormError(undefined)
-    if (next.identifier || next.password || next.confirm) return
+    if (next.mobile || next.password || next.confirm) return
 
     setBusy(true)
     try {
-      const user = await register({ identifier: identifier.trim(), identifierType, password })
+      const user = await register({ identifier: normalizedMobile, identifierType: 'USERNAME', password })
       navigate(homeForRoles(user.roles), { replace: true })
     } catch (err) {
       if (err instanceof AuthApiError) {
-        // 409 IDENTIFIER_CONFLICT → show on the identifier field
-        const conflict = err.errorCode === 'IDENTIFIER_CONFLICT' ? err.message : undefined
+        const conflict = err.errorCode === 'IDENTIFIER_CONFLICT' ? 'این شماره موبایل قبلاً ثبت شده است.' : undefined
         setErrors({
-          identifier: conflict ?? err.fieldMessage('identifier'),
+          mobile: conflict ?? err.fieldMessage('identifier'),
           password: err.fieldMessage('password'),
         })
         setFormError(conflict || err.fieldErrors.length ? undefined : err.message)
@@ -55,7 +57,7 @@ export function RegisterPage() {
   return (
     <AuthLayout
       title="ساخت حساب جدید"
-      description="در چند ثانیه ثبت‌نام کنید"
+      description="با شماره موبایل خود در چند ثانیه ثبت‌نام کنید"
       footer={
         <span>
           حساب دارید؟{' '}
@@ -67,7 +69,21 @@ export function RegisterPage() {
     >
       <form onSubmit={onSubmit} noValidate className="space-y-4">
         <FormError>{formError}</FormError>
-        <IdentifierFields type={identifierType} onTypeChange={setType} value={identifier} onChange={setIdentifier} error={errors.identifier} />
+        <Field label="شماره موبایل" error={errors.mobile}>
+          {(a11y) => (
+            <Input
+              {...a11y}
+              dir="ltr"
+              className="text-start"
+              type="tel"
+              inputMode="tel"
+              placeholder="09123456789"
+              autoComplete="tel"
+              value={mobile}
+              onChange={(e) => setMobile(e.target.value)}
+            />
+          )}
+        </Field>
         <PasswordField label="رمز عبور" value={password} onChange={setPassword} error={errors.password} autoComplete="new-password" />
         <PasswordField label="تکرار رمز عبور" value={confirm} onChange={setConfirm} error={errors.confirm} autoComplete="new-password" />
         <Button type="submit" className="w-full" disabled={busy}>

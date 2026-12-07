@@ -24,4 +24,8 @@ public interface PasswordService {
      * Consumes a valid reset token, updates the password, and revokes the user's refresh tokens.
      */
     void resetPassword(ResetPasswordRequestDTO request);
+
+    void requestMobileOtpReset(String mobile);
+
+    void resetPasswordWithMobileOtp(String mobile, String code, String newPassword);
 }

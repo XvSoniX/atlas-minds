@@ -55,8 +55,16 @@ public class RoleOnboardingController {
         return onboarding.submit(UUID.fromString(jwt.getSubject()), id);
     }
 
+    @GetMapping("/role-applications/registered-mobile")
+    public java.util.Map<String, String> registeredMobile(@AuthenticationPrincipal Jwt jwt) {
+        return java.util.Collections.singletonMap("mobile", onboarding.registeredMobile(UUID.fromString(jwt.getSubject())));
+    }
+
     @GetMapping("/admin/role-applications")
     public List<RoleOnboardingService.View> pending() { return onboarding.pending(); }
+
+    @GetMapping("/admin/role-applications/all")
+    public List<RoleOnboardingService.View> all() { return onboarding.all(); }
 
     @PostMapping("/admin/counselor-invitations")
     public ResponseEntity<Void> invite(@AuthenticationPrincipal Jwt jwt, @RequestBody RoleOnboardingService.Invitation invitation) {
@@ -68,6 +76,17 @@ public class RoleOnboardingController {
     @PostMapping("/admin/role-applications/{id}/review")
     public RoleOnboardingService.View review(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody Review review) {
         return onboarding.review(UUID.fromString(jwt.getSubject()), id, review.decision(), review.note());
+    }
+
+    @PutMapping("/admin/role-applications/{id}")
+    public RoleOnboardingService.View adminUpdate(@PathVariable UUID id, @RequestBody RoleOnboardingService.Draft draft) {
+        return onboarding.adminUpdate(id, draft);
+    }
+
+    @DeleteMapping("/admin/role-applications/{id}")
+    public ResponseEntity<Void> adminDelete(@PathVariable UUID id) {
+        onboarding.adminDelete(id);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/admin/role-applications/{id}/document")
