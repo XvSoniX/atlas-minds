@@ -58,13 +58,13 @@ public class PasswordController {
     @PostMapping("/otp/request")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void requestOtpReset(@Valid @RequestBody OtpResetRequest request) {
-        passwordService.requestMobileOtpReset(request.mobile());
+        passwordResetSmsService.request(new PasswordResetSmsRequest(null, request.mobile()));
     }
 
     @PostMapping("/otp/reset")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void confirmOtpReset(@Valid @RequestBody OtpResetConfirm request) {
-        passwordService.resetPasswordWithMobileOtp(request.mobile(), request.code(), request.newPassword());
+        passwordResetSmsService.reset(new PasswordResetSmsConfirm(null, request.mobile(), request.code(), request.newPassword()));
     }
 
     @PostMapping("/forgot/sms")

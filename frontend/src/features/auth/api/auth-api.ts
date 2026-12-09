@@ -46,7 +46,7 @@ export const authApi = {
   forgotPassword: (email: string) => post<void>('/password/forgot', { email }),
   resetPassword: (token: string, newPassword: string) =>
     post<void>('/password/reset', { token, newPassword }),
-  requestOtpReset: (mobile: string) => post<void>('/password/otp/request', { mobile }),
+  requestOtpReset: (mobile: string) => post<void>('/password/forgot/sms', { mobile }),
   confirmOtpReset: (mobile: string, code: string, newPassword: string) =>
-    post<void>('/password/otp/reset', { mobile, code, newPassword }),
+    post<void>('/password/reset/sms', { mobile, code, newPassword }),
 }

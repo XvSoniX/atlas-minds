@@ -21,4 +21,9 @@ public class DevelopmentOtpSender implements OtpSender {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "SMS delivery is not configured");
         }
     }
+
+    @Override
+    public void sendPasswordReset(String mobile, String code) {
+        send(mobile, code);
+    }
 }
