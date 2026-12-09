@@ -74,7 +74,10 @@ public class SecurityConfig {
                                 "/api/v1/auth/password/forgot",
                                 "/api/v1/auth/password/reset",
                                 "/api/v1/auth/password/otp/request",
-                                "/api/v1/auth/password/otp/reset"
+                                "/api/v1/auth/password/otp/reset",
+                                "/api/v1/auth/password/reset",
+                                "/api/v1/auth/password/forgot/sms",
+                                "/api/v1/auth/password/reset/sms"
                         ).permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/prometheus").permitAll()
                         .requestMatchers(
