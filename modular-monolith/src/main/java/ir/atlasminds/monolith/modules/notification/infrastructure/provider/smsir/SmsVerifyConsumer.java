@@ -20,13 +20,13 @@ public class SmsVerifyConsumer {
     private final ObjectMapper objectMapper;
     private final String apiKey;
 
-    public SmsVerifyConsumer(RestClient.Builder builder, ObjectMapper objectMapper,
+    public SmsVerifyConsumer(ObjectMapper objectMapper,
                              @Value("${atlasminds.notification.sms.url}") String url,
                              @Value("${atlasminds.notification.sms.api-key}") String apiKey) {
         if (apiKey.isBlank()) {
             throw new IllegalStateException("SMS_IR_API_KEY must be configured when SMS is enabled");
         }
-        this.client = builder.baseUrl(url).build();
+        this.client = RestClient.builder().baseUrl(url).build();
         this.objectMapper = objectMapper;
         this.apiKey = apiKey;
     }
