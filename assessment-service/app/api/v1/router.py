@@ -2,14 +2,12 @@ from fastapi import APIRouter
 from app.api.v1.endpoints.health import router as health_router
 from app.api.v1.endpoints.assessments import router as assessments_router
 from app.api.v1.endpoints.payments import router as payments_router
-from app.api.v1.endpoints.payment_bridge import router as payment_bridge_router
 from app.api.v1.endpoints.admin_questions import router as admin_questions_router
 from app.simulation.api.router import router as simulation_router
 
 api_v1_router = APIRouter(prefix="/api/v1")
 api_v1_router.include_router(assessments_router)
 api_v1_router.include_router(payments_router)
-api_v1_router.include_router(payment_bridge_router)
 api_v1_router.include_router(admin_questions_router)
 api_v1_router.include_router(simulation_router)
 

@@ -1,7 +1,5 @@
 # Assessment, payment and school discounts
 
-> This describes the legacy Assessment payment API for existing records. New checkout uses the independent Payment service at `/api/v1/payments`; see [Iran Kish payment integration](irankish-payment.md).
-
 The Assessment service stores one global price in integer Iranian rials. Admin sets it with `PUT /api/v1/assessments/payments/admin/price` (`{"amount":100000}`). A parent reads it from `GET /api/v1/assessments/payments/price`. Prices are not seeded: an admin must configure one before checkout.
 
 Admin creates a code with `POST /api/v1/assessments/payments/admin/discounts`, for example `{"code":"SCHOOL50","school_id":"<school UUID>","percent":50,"expires_at":"2027-12-31T20:30:00Z"}`. The school must already be approved, expiry must include a timezone, and codes are case-insensitive. `GET /api/v1/assessments/payments/admin/discounts` lists codes. A discount is valid only for its school, until its expiry, and once per student. There is no global usage limit. Each payable amount is rounded up to the next whole rial; the server snapshots the price and percentage.
@@ -12,10 +10,4 @@ The parent can retrieve an order via `GET /api/v1/assessments/payments/{paymentI
 
 The session takes age and school from Auth at start and selects only published questions compatible with the age and active assessment profile. A completed session produces a persisted report. Both linked parents can list and read their child's sessions and reports. `GET /api/v1/assessments/clinical/reports/grouped` groups completed reports by their school snapshot for admin, counselor and clinic manager; the existing flat endpoint is also available. A transferred student's older report retains its original school name.
 
-The Assessment database migration `d4e5f6a7b8c9` runs through the service's existing Alembic startup. Existing Phase 3 `mock_payment` values are deliberately ignored and do not grant a paid attempt. Previously created parent-as-student sessions are not automatically converted to child ownership. The Iran Kish purchase integration is described in `docs/irankish-payment.md`; live provider verification and production deployment still require merchant credentials.
-
-## Payment audit foundation
-
-Migration `f1a2b3c4d5e6` adds `assessment_payment_attempts` and `assessment_payment_events`. An order remains in `assessment_payments`; each nonzero gateway attempt has its own row with a provider name, amount in IRR, status, and optional provider transaction/reference identifiers. A uniqueness constraint prevents the same provider transaction identifier from being assigned to two attempts. Events record order creation, a free order paid by a 100% discount, development attempt creation and result, and assessment start. The parent can read attempt summaries via `GET /api/v1/assessments/payments/{paymentId}/attempts` after the normal child-access check. Provider secrets and raw card data are not stored in these tables.
-
-The existing development result endpoint writes an attempt and events atomically with the order outcome. It remains a simulator. Iran Kish has a separate token, callback, confirmation, and inquiry flow.
+The Assessment database migration `d4e5f6a7b8c9` runs through the service's existing Alembic startup. Existing Phase 3 `mock_payment` values are deliberately ignored and do not grant a paid attempt. Previously created parent-as-student sessions are not automatically converted to child ownership. Real payment, discount-policy changes after checkout, operational deployment and end-to-end testing with the running Compose stack require separate verification.
