@@ -1,0 +1,15 @@
+databaseChangeLog:
+  - changeSet:
+      id: 018-auto-approve-pending-parents
+      author: atlasminds
+      changes:
+        - sql:
+            sql: |
+              INSERT INTO user_roles (user_id, role_id, assigned_at)
+              SELECT application.user_id, role.id, CURRENT_TIMESTAMP
+              FROM role_applications application CROSS JOIN roles role
+              WHERE application.requested_role = 'PARENT' AND application.status = 'PENDING'
+                AND application.mobile_verified = true AND role.name = 'ROLE_PARENT'
+                AND NOT EXISTS (SELECT 1 FROM user_roles existing WHERE existing.user_id = application.user_id AND existing.role_id = role.id);
+              UPDATE role_applications SET status = 'APPROVED', review_note = NULL, reviewer_id = NULL, updated_at = CURRENT_TIMESTAMP
+              WHERE requested_role = 'PARENT' AND status = 'PENDING' AND mobile_verified = true;

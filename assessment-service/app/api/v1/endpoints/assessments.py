@@ -1,14 +1,16 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List, Optional, Literal
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from uuid import UUID
 import httpx
 
 from app.config import settings
 from app.infrastructure.persistence.database import get_db_session
 from app.infrastructure.persistence.models.session import AssessmentSessionModel
+from app.infrastructure.persistence.models.referral import AssessmentReportReferralModel
 from app.infrastructure.persistence.models.payment import AssessmentPaymentModel
 from app.infrastructure.persistence.repositories.session_repo import AssessmentSessionRepository
 from app.infrastructure.security.jwt import require_role, require_any_role, AuthenticatedUser, security_scheme
@@ -70,6 +72,13 @@ class StartAssessmentApiRequest(BaseModel):
     payment_id: UUID = Field(..., description="Successful payment for this attempt")
 
 
+class ExplorationPreviewRequest(BaseModel):
+    interests: List[Literal["game", "art", "coding", "data", "science", "security", "design"]] = Field(default_factory=list, max_length=7)
+    practice_dimensions: List[Literal["logical_reasoning", "algorithmic_thinking", "problem_solving", "spatial_reasoning", "computational_thinking"]] = Field(default_factory=list, max_length=5)
+    max_minutes: Optional[int] = Field(default=None, ge=1, le=180)
+    available_materials: Optional[List[Literal["paper", "computer", "internet"]]] = Field(default=None, max_length=3)
+
+
 async def auth_get(path: str, credentials: Optional[HTTPAuthorizationCredentials]):
     if not credentials:
         raise HTTPException(status_code=401, detail="Missing Authorization header")
@@ -126,6 +135,40 @@ async def require_current_clinical_role(user: AuthenticatedUser, credentials: Op
         membership = await auth_get("/api/v1/auth/clinic-memberships/active", credentials)
         if not isinstance(membership, dict) or membership.get("active") is not True:
             raise HTTPException(status_code=403, detail="An active clinic membership is required")
+
+
+async def clinical_clinic_ids(user: AuthenticatedUser, credentials: Optional[HTTPAuthorizationCredentials]):
+    await require_current_clinical_role(user, credentials)
+    if user.has_role("ADMIN"):
+        return None
+    clinic_ids = set()
+    if user.has_role("CLINIC_MANAGER"):
+        organizations = await auth_get("/api/v1/auth/organization-applications", credentials)
+        if not isinstance(organizations, list):
+            raise HTTPException(status_code=503, detail="Invalid identity service response")
+        clinic_ids.update(item["id"] for item in organizations if isinstance(item, dict) and item.get("id") and item.get("kind") == "CLINIC" and item.get("status") == "APPROVED")
+    if user.has_role("COUNSELOR"):
+        memberships = await auth_get("/api/v1/auth/clinic-memberships", credentials)
+        if not isinstance(memberships, list):
+            raise HTTPException(status_code=503, detail="Invalid identity service response")
+        available = await auth_get("/api/v1/auth/available-clinics", credentials)
+        if not isinstance(available, list):
+            raise HTTPException(status_code=503, detail="Invalid identity service response")
+        approved_ids = {item.get("id") for item in available if isinstance(item, dict)}
+        clinic_ids.update(item["clinicId"] for item in memberships if isinstance(item, dict) and item.get("status") == "ACTIVE" and item.get("clinicId") in approved_ids)
+    return clinic_ids
+
+
+async def require_report_referral(assessment_id: str, user: AuthenticatedUser, credentials: Optional[HTTPAuthorizationCredentials], db: AsyncSession):
+    clinic_ids = await clinical_clinic_ids(user, credentials)
+    if clinic_ids is None:
+        return
+    result = await db.execute(select(AssessmentReportReferralModel.id).where(
+        AssessmentReportReferralModel.session_id == assessment_id,
+        AssessmentReportReferralModel.clinic_id.in_(clinic_ids),
+    ).limit(1))
+    if result.scalar_one_or_none() is None:
+        raise HTTPException(status_code=404, detail="Report not found")
 
 
 class SubmitAnswerApiRequest(BaseModel):
@@ -309,10 +352,12 @@ async def clinical_reports(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme),
     db: AsyncSession = Depends(get_db_session),
 ):
-    await require_current_clinical_role(user, credentials)
-    result = await db.execute(select(AssessmentSessionModel).where(
-        AssessmentSessionModel.status == "COMPLETED"
-    ).order_by(AssessmentSessionModel.completed_at.desc()))
+    clinic_ids = await clinical_clinic_ids(user, credentials)
+    query = select(AssessmentSessionModel).where(AssessmentSessionModel.status == "COMPLETED")
+    if clinic_ids is not None:
+        referred_sessions = select(AssessmentReportReferralModel.session_id).where(AssessmentReportReferralModel.clinic_id.in_(clinic_ids))
+        query = query.where(AssessmentSessionModel.id.in_(referred_sessions))
+    result = await db.execute(query.order_by(AssessmentSessionModel.completed_at.desc()))
     return [{"session_id": session.id, "student_id": session.student_id,
              "completed_at": session.completed_at,
              "school_id": (session.context_metadata or {}).get("school_id"),
@@ -449,6 +494,77 @@ async def get_assessment_report(
         raise translate_service_exception(e)
 
 
+class ReportReferralRequest(BaseModel):
+    clinic_id: UUID
+
+
+@router.get("/{assessment_id}/referrals")
+async def report_referrals(
+    assessment_id: str,
+    user: AuthenticatedUser = Depends(require_role("PARENT")),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme),
+    db: AsyncSession = Depends(get_db_session),
+):
+    await authorized_session_student(assessment_id, db, credentials)
+    result = await db.execute(select(AssessmentReportReferralModel.clinic_id).where(AssessmentReportReferralModel.session_id == assessment_id))
+    return {"clinic_ids": list(result.scalars())}
+
+
+@router.post("/{assessment_id}/referrals", status_code=status.HTTP_200_OK)
+async def refer_report(
+    assessment_id: str,
+    request: ReportReferralRequest,
+    user: AuthenticatedUser = Depends(require_role("PARENT")),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme),
+    db: AsyncSession = Depends(get_db_session),
+):
+    student_id = await authorized_session_student(assessment_id, db, credentials)
+    try:
+        await AssessmentWorkflowOrchestrator(db).get_assessment_report(assessment_id, student_id)
+    except Exception as error:
+        raise translate_service_exception(error)
+    clinics = await auth_get("/api/v1/auth/available-clinics", credentials)
+    if not isinstance(clinics, list):
+        raise HTTPException(status_code=503, detail="Invalid identity service response")
+    clinic_id = str(request.clinic_id)
+    if not any(isinstance(clinic, dict) and clinic.get("id") == clinic_id for clinic in clinics):
+        raise HTTPException(status_code=404, detail="Clinic not found")
+    existing = await db.execute(select(AssessmentReportReferralModel.id).where(
+        AssessmentReportReferralModel.session_id == assessment_id, AssessmentReportReferralModel.clinic_id == clinic_id,
+    ))
+    if existing.scalar_one_or_none() is None:
+        try:
+            async with db.begin_nested():
+                db.add(AssessmentReportReferralModel(session_id=assessment_id, clinic_id=clinic_id, shared_by=user.user_id))
+                await db.flush()
+        except IntegrityError:
+            pass
+    return {"clinic_id": clinic_id, "status": "SENT"}
+
+
+@router.post("/{assessment_id}/exploration-preview")
+async def preview_exploration(
+    assessment_id: str,
+    request: ExplorationPreviewRequest,
+    user: AuthenticatedUser = Depends(require_role("PARENT")),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme),
+    db: AsyncSession = Depends(get_db_session),
+):
+    from app.application.services.exploration_bundle import build_exploration_bundle
+
+    student_id = await authorized_session_student(assessment_id, db, credentials)
+    try:
+        report = await AssessmentWorkflowOrchestrator(db).get_assessment_report(assessment_id, student_id)
+    except Exception as error:
+        raise translate_service_exception(error)
+    return build_exploration_bundle(
+        report.ability_overview, report.quality_status, report.student_age_at_assessment,
+        interests=request.interests, practice_dimensions=request.practice_dimensions,
+        max_minutes=request.max_minutes,
+        available_materials=set(request.available_materials) if request.available_materials is not None else None,
+    )
+
+
 CLINICAL_REPORT_ROLES = [
     "ADMIN",
     "COUNSELOR",
@@ -475,7 +591,7 @@ async def approve_clinical_assessment_report(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme),
     db: AsyncSession = Depends(get_db_session),
 ) -> AssessmentReportDTO:
-    await require_current_clinical_role(user, credentials)
+    await require_report_referral(assessment_id, user, credentials, db)
     orchestrator = AssessmentWorkflowOrchestrator(db)
     try:
         return await orchestrator.approve_clinical_report(
@@ -502,7 +618,7 @@ async def get_clinical_assessment_report(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_scheme),
     db: AsyncSession = Depends(get_db_session),
 ) -> AssessmentReportDTO:
-    await require_current_clinical_role(user, credentials)
+    await require_report_referral(assessment_id, user, credentials, db)
     orchestrator = AssessmentWorkflowOrchestrator(db)
     try:
         return await orchestrator.get_clinical_assessment_report(assessment_id)

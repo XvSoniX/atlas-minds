@@ -212,7 +212,15 @@ public class RoleOnboardingService {
         if (application.getRequestedRole() == BusinessRole.COUNSELOR) {
             throw error(HttpStatus.CONFLICT, "Counselor must select a clinic");
         }
-        application.setStatus(RoleRequestStatus.PENDING);
+        if (application.getRequestedRole() == BusinessRole.PARENT) {
+            var user = users.findById(userId).orElseThrow(() -> error(HttpStatus.NOT_FOUND, "Account not found"));
+            var role = roles.findByName(BusinessRole.PARENT.authority()).orElseThrow(() -> error(HttpStatus.SERVICE_UNAVAILABLE, "Role migration is required"));
+            var key = new ir.atlasminds.monolith.modules.auth.persistence.entity.UserRoleId(userId, role.getId());
+            if (!userRoles.existsById(key)) userRoles.save(UserRoleEntity.create(user, role, Instant.now()));
+            application.setStatus(RoleRequestStatus.APPROVED);
+        } else {
+            application.setStatus(RoleRequestStatus.PENDING);
+        }
         application.setReviewNote(null);
         application.setUpdatedAt(Instant.now());
         return view(application);

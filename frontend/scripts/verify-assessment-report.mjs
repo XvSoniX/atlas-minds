@@ -4,12 +4,11 @@
  * verify-assessment-report.mjs
  *
  * Verifies the role-separated AssessmentReport views:
- *  - Cognitive archetype & famous figure resolution across dimensions
- *  - ParentReportView renders family-friendly charts, archetype, famous figure, and excludes clinical internals
- *  - CounselorReportView renders Section 1 (technical) & Section 2 (glass-box), handles approval, and toggles Parent preview
+ * Verifies parent and counselor views, including generated profile samples.
  */
 
 import assert from 'node:assert'
+import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 import { JSDOM } from 'jsdom'
@@ -193,9 +192,6 @@ const sampleReport = {
 }
 
 try {
-  const { resolveCognitiveArchetype } = await vite.ssrLoadModule(
-    '@/features/assessment/data/reportContent',
-  )
   const { ParentReportView } = await vite.ssrLoadModule(
     '@/features/assessment/components/ParentReportView',
   )
@@ -203,32 +199,77 @@ try {
     '@/features/assessment/components/CounselorReportView',
   )
 
-  // 1. Archetype & famous figure matching
-  const logicalArchetype = resolveCognitiveArchetype(sampleReport)
-  assert.strictEqual(logicalArchetype.famousFigure.name, 'دکتر مریم میرزاخانی')
-
-  const spatialFirst = {
-    ...sampleReport,
-    ability_overview: sampleReport.ability_overview.map((d) =>
-      d.dimension_code === 'spatial_reasoning' ? { ...d, ability_score: 2.1, percentile_rank: 98 } : d,
-    ),
-  }
-  assert.strictEqual(resolveCognitiveArchetype(spatialFirst).famousFigure.name, 'لئوناردو داوینچی')
-  console.log('  ✓ archetype & famous figure matching works across dimensions')
-
-  // 2. ParentReportView isolation & content
+  // Parent report remains safe for earlier saved reports without parent_content.
   const container = document.getElementById('root')
   const root = createRoot(container)
   await act(async () => {
     root.render(React.createElement(ParentReportView, { report: sampleReport }))
   })
   const parentText = container.textContent ?? ''
-  assert(parentText.includes('دکتر مریم میرزاخانی'), 'Parent view shows famous figure')
-  assert(parentText.includes('کارنامهٔ جامع توانمندی‌های شناختی'), 'Parent view shows heading')
+  assert(!parentText.includes('دکتر مریم میرزاخانی'), 'Parent view does not assign a famous figure')
+  assert(parentText.includes('کارنامه شناختی فرزند شما'), 'Parent view shows heading')
   assert(!parentText.includes('اتاق شیشه‌ای'), 'Parent view MUST NOT include glass-box section')
   assert(!parentText.includes('تأیید و انتشار کارنامه برای والد'), 'Parent view MUST NOT show approve button')
-  assert(container.querySelectorAll('svg').length >= 3, 'Parent view renders radar + ring charts')
-  console.log('  ✓ ParentReportView renders rich content, charts, famous figure, and excludes counselor internals')
+  const detailsButton = Array.from(container.querySelectorAll('button')).find((button) => button.textContent?.includes('مشاهده تحلیل تخصصی'))
+  assert(detailsButton, 'Parent can open technical details')
+  assert.strictEqual(detailsButton.getAttribute('aria-expanded'), 'false')
+  await act(async () => { detailsButton.click() })
+  assert.strictEqual(detailsButton.getAttribute('aria-expanded'), 'true')
+  assert(container.textContent.includes('تعداد شواهد'), 'Parent sees evidence counts')
+  assert(!container.textContent.includes('رتبهٔ مدل'), 'Parent is not shown an unqualified percentile')
+  console.log('  ✓ Parent report handles legacy data and exposes safe technical details')
+
+  const personalized = {
+    ...sampleReport,
+    clinician_review_status: 'APPROVED',
+    clinician_notes: 'پیام واقعی مشاور',
+    parent_content: {
+      version: '1.0', summary: 'خلاصه شخصی جلسه', strengths: ['نقطه روشن'], growth_areas: ['فرصت تمرین'],
+      dimensions: [{ dimension_code: 'logical_reasoning', dimension_name: 'استدلال منطقی', explanation: 'یافتن رابطه', observation: 'مشاهده جلسه', daily_example: 'الگوی رنگی', confidence: 'شواهد قابل تفسیر' }],
+      activities: [{ dimension_code: 'logical_reasoning', title: 'بازی الگو', materials: 'مداد', duration: '۵ دقیقه', instructions: 'الگو بسازید', observe: 'به روش توجه کنید' }],
+      careers: [{ title: 'پژوهش علمی', connection: 'بررسی رابطه‌ها', try_it: 'با هم مشاهده کنید' }],
+      interests: [{ title: 'بازی فکری', connection: 'یافتن قاعده', try_it: 'با هم بازی کنید' }],
+      selection_explanation: 'انتخاب بر اساس شواهد',
+    },
+  }
+  await act(async () => { root.render(React.createElement(ParentReportView, { report: personalized })) })
+  for (const expected of ['خلاصه شخصی جلسه', 'بازی الگو', 'پژوهش علمی', 'بازی فکری', 'پیام واقعی مشاور']) {
+    assert(container.textContent.includes(expected), `Parent sees ${expected}`)
+  }
+  await act(async () => { root.render(React.createElement(ParentReportView, { report: { ...personalized, clinician_review_status: 'PENDING_REVIEW' } })) })
+  assert(!container.textContent.includes('پیام واقعی مشاور'), 'Unapproved clinician notes are hidden')
+  assert(!container.textContent.includes('در انتظار تأیید مشاور'), 'Parent report is available immediately')
+  await act(async () => { root.render(React.createElement(ParentReportView, { report: sampleReport, canRefer: true })) })
+  assert(container.textContent.includes('انتخاب کلینیک و ارسال کارنامه'), 'Parent can optionally refer report')
+
+  const samples = JSON.parse(await readFile(new URL('../src/app/dev-panels/report-samples-phase3.json', import.meta.url), 'utf8'))
+  assert.strictEqual(samples.length, 9)
+  for (const sample of samples) {
+    await act(async () => { root.render(React.createElement(ParentReportView, { report: sample.report })) })
+    assert(container.textContent.includes(sample.report.parent_content.summary), `${sample.key}: generated summary is rendered`)
+    const text = container.textContent
+    assert(text.indexOf('این آزمون چطور کار می‌کند؟') < text.indexOf('روایت عملکرد فرزند شما در این آزمون'), `${sample.key}: method precedes narrative`)
+    assert(text.indexOf('روایت عملکرد فرزند شما در این آزمون') < text.indexOf('نمای تصویری نتیجه پنج بُعد'), `${sample.key}: narrative precedes charts`)
+    for (const paragraph of sample.report.parent_content.narrative) assert(text.includes(paragraph), `${sample.key}: complete narrative is visible`)
+    assert(text.includes('دنیای علاقه‌ها و استعدادهای فراتر از شغل'), `${sample.key}: non-career exploration is visible`)
+    assert(container.querySelector('[aria-label^="نمودار راداری ابعاد"]'), `${sample.key}: radar chart is visible`)
+    assert(text.includes('درصد پاسخ درست یا رتبه در میان همسالان نیستند'), `${sample.key}: chart scale is explained`)
+    if (sample.report.quality_status !== 'INTERPRETABLE') assert(text.includes('برای نتیجه‌گیری مطمئن محدود است'), `${sample.key}: quality limitations are visible`)
+    for (const activity of sample.report.exploration?.activities ?? sample.report.parent_content.activities) {
+      assert(container.textContent.includes(activity.title), `${sample.key}: generated activity is rendered`)
+    }
+    const toggle = Array.from(container.querySelectorAll('button')).find((button) => button.getAttribute('aria-controls') === 'parent-technical-details')
+    assert(toggle, `${sample.key}: technical toggle exists`)
+    if (toggle.getAttribute('aria-expanded') === 'false') await act(async () => { toggle.click() })
+    assert(container.textContent.includes(sample.report.parent_content.selection_explanation), `${sample.key}: technical explanation matches generated rules`)
+    assert(container.textContent.includes('تعداد شواهد'), `${sample.key}: evidence is visible`)
+    assert(container.querySelector('[aria-label^="نمودار برآورد توانایی تتا"]'), `${sample.key}: technical uncertainty chart is visible`)
+    await act(async () => { root.render(React.createElement(CounselorReportView, { report: sample.report, onApprove: async () => {}, approving: false, approveError: '', approveSuccess: false })) })
+    assert(container.textContent.includes('صورت‌بندی تخصصی نشست برای مشاور'), `${sample.key}: counselor narrative exists`)
+    assert(container.textContent.includes('پوشش شواهد ثبت‌شده در هر بُعد'), `${sample.key}: evidence chart exists`)
+    assert(container.textContent.includes(sample.report.technical_audit.ranking_explanation), `${sample.key}: actual technical decision exists`)
+  }
+  console.log('  ✓ All generated profiles render with matching content and technical details')
 
   // 3. CounselorReportView two-part content, approval, and parent preview toggle
   let approvedWithNotes = null
@@ -261,8 +302,8 @@ try {
   })
 
   const buttons = Array.from(container.querySelectorAll('button'))
-  const approveBtn = buttons.find((b) => b.textContent?.includes('تأیید و انتشار کارنامه برای والد'))
-  assert(approveBtn, 'Approve button exists')
+  const approveBtn = buttons.find((b) => b.textContent?.includes('ثبت یادداشت برای خانواده'))
+  assert(approveBtn, 'Clinician note button exists')
   await act(async () => {
     approveBtn.click()
   })
@@ -275,7 +316,7 @@ try {
   })
   const previewText = container.textContent ?? ''
   assert(previewText.includes('شما در حال مشاهدهٔ نمای دقیق والد هستید'), 'Counselor can preview Parent view')
-  assert(previewText.includes('دکتر مریم میرزاخانی'), 'Parent preview shows famous figure')
+  assert(!previewText.includes('دکتر مریم میرزاخانی'), 'Parent preview does not show a famous figure')
   console.log('  ✓ CounselorReportView renders clinical + glass-box sections, approves with notes, and toggles Parent preview')
 
   await act(async () => {

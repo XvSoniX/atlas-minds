@@ -56,9 +56,9 @@ class Settings(BaseSettings):
 
     # Assessment Engine Defaults
     PROFILE_CODE: str = "TECHNICAL_TALENT_V1"
-    MIN_QUESTIONS: int = 10
-    MAX_QUESTIONS: int = 20
-    SESSION_TIMEOUT_SECONDS: int = 2700  # 45 minutes
+    MIN_QUESTIONS: int = 30
+    MAX_QUESTIONS: int = 30
+    SESSION_TIMEOUT_SECONDS: int = 2700
     DEFAULT_MIN_AGE: int = 8
     DEFAULT_MAX_AGE: int = 18
     ALGORITHM_VERSION: str = "2.0.0-irt-mfi"
@@ -75,6 +75,5 @@ class Settings(BaseSettings):
     INITIAL_PRIOR_ABILITY: float = 0.0
     INITIAL_PRIOR_UNCERTAINTY: float = 1.0
     MIN_UNCERTAINTY_THRESHOLD: float = 0.32
-    SESSION_TIMEOUT_SECONDS: int = 1200  # 20 minutes per clinical fatigue threshold
 
 settings = Settings()

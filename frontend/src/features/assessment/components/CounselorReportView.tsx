@@ -25,6 +25,7 @@ import {
 } from './ReportCharts'
 import { SessionQualityBanner, type SessionQuality } from './SessionQualityBanner'
 import { ParentReportView } from './ParentReportView'
+import { ReportMethodology } from './ReportMethodology'
 import {
   DIMENSION_PARENT_GUIDE,
   LEVEL_META,
@@ -42,13 +43,13 @@ function sePrecisionLabel(se: number): { label: string; note: string } {
   if (se <= 0.35) {
     return {
       label: 'دقت بالا (SE ≤ ۰٫۳۵)',
-      note: 'حجم شواهد و پراکندگی دشواری گویه‌ها برای تثبیت برآورد θ کافی بوده است.',
+      note: 'خطای مدل نسبتاً کوچک است؛ این شاخص به‌تنهایی کفایت پوشش یا اعتبار کالیبراسیون را اثبات نمی‌کند.',
     }
   }
   if (se <= 0.6) {
     return {
       label: 'دقت متوسط (۰٫۳۵ < SE ≤ ۰٫۶۰)',
-      note: 'جهت کلی برآورد قابل اتکاست، اما در مقایسهٔ مستقیم با ابعاد هم‌جوار باید هم‌پوشانی بازهٔ اطمینان بررسی شود.',
+      note: 'این یک بازه خطای میانی در قواعد محصول است، نه تضمین اعتبار برآورد؛ پوشش و کیفیت جلسه را جداگانه بررسی کنید.',
     }
   }
   return {
@@ -58,6 +59,7 @@ function sePrecisionLabel(se: number): { label: string; note: string } {
 }
 
 function confidenceLabel(level: string): string {
+  if (level === 'PRELIMINARY') return 'مقدماتی؛ نیازمند بررسی کالیبراسیون'
   if (level === 'HIGH') return 'اطمینان بالا (HIGH)'
   if (level === 'MODERATE') return 'اطمینان متوسط (MODERATE)'
   return 'اطمینان پایین (LOW)'
@@ -69,12 +71,14 @@ export function CounselorReportView({
   approving,
   approveError,
   approveSuccess,
+  readOnly = false,
 }: {
   report: AssessmentReport
   onApprove: (notes: string) => Promise<void>
   approving: boolean
   approveError: string
   approveSuccess: boolean
+  readOnly?: boolean
 }) {
   const [viewMode, setViewMode] = useState<'counselor' | 'parent-preview'>('counselor')
   const [sectionTab, setSectionTab] = useState<'all' | 'clinical' | 'glassbox'>('all')
@@ -97,10 +101,6 @@ export function CounselorReportView({
     key: d.dimension_code,
     label: DIMENSION_PARENT_GUIDE[d.dimension_code]?.shortName ?? d.dimension_name,
     score: d.percentile_rank,
-    ci: [
-      Math.max(0, Math.round(d.percentile_rank - d.uncertainty * 18)),
-      Math.min(100, Math.round(d.percentile_rank + d.uncertainty * 18)),
-    ],
   }))
 
   const clinicalBands: ClinicalBandItem[] = sortedDims.map((d) => ({
@@ -140,12 +140,12 @@ export function CounselorReportView({
                 {isApproved ? (
                   <>
                     <ShieldCheck className="h-3.5 w-3.5" />
-                    تأییدشده و قابل مشاهده برای والد
+                    یادداشت مشاور ثبت شده است
                   </>
                 ) : (
                   <>
                     <Lock className="h-3.5 w-3.5" />
-                    در انتظار تأیید مشاور (برای والد قفل است)
+                    کارنامه برای خانواده قابل مشاهده است
                   </>
                 )}
               </span>
@@ -213,20 +213,20 @@ export function CounselorReportView({
           <div className="flex flex-col gap-2 lg:col-span-4">
             <button
               type="button"
-              disabled={approving}
+              disabled={approving || readOnly}
               onClick={() => void onApprove(notes)}
               className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-l from-[var(--atlas-blue)] to-[var(--atlas-purple)] px-4 py-2.5 text-sm font-semibold text-white shadow-md transition hover:opacity-95 disabled:opacity-60"
             >
               <UserCheck className="h-4 w-4" />
-              {approving
-                ? 'در حال ثبت تأیید…'
+              {readOnly ? 'ثبت یادداشت در پیش‌نمایش غیرفعال است' : approving
+                ? 'در حال ثبت یادداشت…'
                 : isApproved
-                  ? 'به‌روزرسانی یادداشت و تأیید مجدد'
-                  : 'تأیید و انتشار کارنامه برای والد'}
+                  ? 'به‌روزرسانی یادداشت مشاور'
+                  : 'ثبت یادداشت برای خانواده'}
             </button>
             {approveSuccess && (
               <p role="status" className="text-center text-xs font-medium text-emerald-700 dark:text-emerald-300">
-                تأیید در سرور ثبت شد و کارنامه برای والد فعال است.
+                یادداشت مشاور در کارنامه خانواده ثبت شد.
               </p>
             )}
             {approveError && (
@@ -273,6 +273,25 @@ export function CounselorReportView({
              ========================================================== */}
           {(sectionTab === 'all' || sectionTab === 'clinical') && (
             <section className="space-y-6" aria-label="تحلیل فنی و تخصصی نتیجه">
+              <GlassPanel className="space-y-4 p-6 sm:p-8">
+                <h3 className="text-xl font-bold">صورت‌بندی تخصصی نشست برای مشاور</h3>
+                <p className="leading-8">در این نشست {fa(report.total_answered_questions)} پاسخ در {formatDurationFa(report.total_duration_seconds)} ثبت شده است. کیفیت جلسه: {report.quality_status === 'INTERPRETABLE' ? 'قابل تفسیر با بررسی جداگانه هر بُعد' : 'محدود؛ از نتیجه‌گیری قطعی و مقایسه رتبه‌ای خودداری شود'}. میانگین خطای استاندارد {fa(report.confidence_audit.average_uncertainty, 2)} است و جایگزین بررسی خطای تک‌تک ابعاد نیست.</p>
+                <p className="leading-8">{report.technical_audit?.ranking_explanation ?? 'برای گزارش قدیمی، مبنای نتیجه‌گیری و کیفیت داده‌ها را پیش از هر مقایسه با دقت بازبینی کنید.'} اختلاف بیشترین و کمترین برآورد {fa(spread, 2)} واحد است؛ این اختلاف به‌تنهایی شواهد تفاوت معنادار یا پایداری نیست.</p>
+                {sortedDims.map((item) => <p className="leading-8" key={item.dimension_code}><strong>{item.dimension_name}: </strong>برآورد θ برابر {fa(item.ability_score, 2)}، خطای استاندارد {fa(item.uncertainty, 2)}، بازه مدل از {fa(item.confidence_interval_low, 2)} تا {fa(item.confidence_interval_high, 2)} و {fa(item.evidence_count)} شاهد ثبت شده است. {report.quality_status !== 'INTERPRETABLE' || item.evidence_count < 3 || item.uncertainty > 0.75 ? 'این بُعد در این نشست مبنای کافی برای برداشت اختصاصی ندارد؛ پوشش و شرایط اجرا را بررسی کنید.' : 'این برآورد باید در کنار بازه عدم‌قطعیت و شواهد سایر ابعاد بررسی شود؛ از انتساب مستقیم راهبرد ذهنی یا ویژگی پایدار پرهیز کنید.'}</p>)}
+                <p className="leading-8 text-muted-foreground">برای گفت‌وگو با خانواده، شرایط اجرا، آشنایی قبلی، زبان، انگیزه و فرصت تجربه را جویا شوید؛ این موارد مستقیماً در داده‌های این گزارش اندازه‌گیری نشده‌اند. این گزارش تشخیص بالینی، هنجار سنی یا ابزار تعیین مسیر شغلی نیست.</p>
+              </GlassPanel>
+              <GlassPanel className="p-6 sm:p-8"><ReportMethodology /></GlassPanel>
+              <GlassPanel className="space-y-3 p-6 sm:p-8">
+                <h3 className="text-xl font-bold">شناسه و محدودیت ممیزی نشست</h3>
+                <dl className="grid gap-3 leading-7 sm:grid-cols-2">
+                  <div><dt className="font-bold">نسخه بانک سؤال</dt><dd>{report.question_bank_version || 'در این گزارش ثبت نشده است'}</dd></div>
+                  <div><dt className="font-bold">علت توقف</dt><dd>{report.completion_reason || 'در این گزارش ثبت نشده است'}</dd></div>
+                  <div><dt className="font-bold">سن هنگام آزمون</dt><dd>{report.student_age_at_assessment != null ? `${fa(report.student_age_at_assessment)} سال` : 'در این گزارش ثبت نشده است'}</dd></div>
+                  <div><dt className="font-bold">نسخه موتور و گزارش</dt><dd dir="ltr" className="text-right">{report.algorithm_version} / {report.report_version}</dd></div>
+                </dl>
+                <p className="leading-7">داده‌های ثبت‌نشده را نمی‌توان از روی نمره بازسازی کرد. پارامترهای هر گویه و مسیر پاسخ برای بازتولید مستقل لازم‌اند؛ نبود نمایش آنها در این صفحه به معنی ممیزی کامل نیست.</p>
+                <p className="leading-7">این نتایج به‌تنهایی تشخیص بالینی، سنجش شخصیت، تعیین علت دشواری یا پیش‌بینی موفقیت شغلی نیستند. شواهد، شرایط اجرا و نظر خانواده را پیش از تأیید بررسی کنید.</p>
+              </GlassPanel>
               <GlassPanel className="space-y-6 p-6 sm:p-8">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-4">
                   <div className="flex items-center gap-2.5">
@@ -324,9 +343,7 @@ export function CounselorReportView({
                       {fa(spread, 2)} واحد لاجیت
                     </div>
                     <div className="mt-1 text-xs text-muted-foreground">
-                      {spread >= 1.0
-                        ? 'تمایز محسوس بین بُعد قوی و ضعیف'
-                        : 'پروفایل نسبتاً هم‌سطح میان ابعاد'}
+                      اختلاف خام؛ بدون لحاظ عدم‌قطعیت
                     </div>
                   </div>
 
@@ -371,7 +388,7 @@ export function CounselorReportView({
                       </ul>
                     ) : (
                       <p className="text-xs leading-6 text-muted-foreground">
-                        ناهنجاری زمانی یا پاسخ‌گویی شتاب‌زده در این نشست ثبت نشده است.
+                        پرچمی در داده‌های گزارش ثبت نشده است؛ این به‌تنهایی سلامت کامل اجرا را اثبات نمی‌کند.
                       </p>
                     )}
                     <p className="border-t border-border/50 pt-2 text-xs leading-6 text-muted-foreground">
@@ -391,6 +408,12 @@ export function CounselorReportView({
                       <DimensionBars dimensions={radarDimensions} />
                     </div>
                   </div>
+                </div>
+
+                <div className="space-y-3 rounded-3xl border border-border/70 bg-card/70 p-4">
+                  <h4 className="font-bold">پوشش شواهد ثبت‌شده در هر بُعد</h4>
+                  <p className="text-sm leading-7 text-muted-foreground">طول میله‌ها نسبت به بیشترین تعداد شاهد همین جلسه است؛ گویه‌ها ممکن است در چند بُعد سهم داشته باشند و جمع آن‌ها الزاماً برابر تعداد پاسخ‌ها نیست.</p>
+                  {report.ability_overview.map((item) => <div key={item.dimension_code} className="space-y-1"><div className="flex justify-between gap-3 text-sm"><span>{item.dimension_name}</span><span>{fa(item.evidence_count)} شاهد</span></div><div className="h-3 rounded-full bg-muted"><div className="h-full rounded-full bg-primary/70" style={{ width: `${Math.max(0, item.evidence_count) / Math.max(1, ...report.ability_overview.map((entry) => entry.evidence_count)) * 100}%` }} /></div></div>)}
                 </div>
 
                 {/* جدول دقیق روان‌سنجی ابعاد */}

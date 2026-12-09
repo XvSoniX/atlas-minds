@@ -1,4 +1,5 @@
 import pytest
+from dataclasses import replace
 from typing import List, Dict, Any
 from app.domain.enums import CognitiveDimension, StoppingReason
 from app.engine.protocols import (
@@ -316,6 +317,23 @@ def test_stopping_max_questions_reached():
     decision = strategy.evaluate(context, state, remaining_candidates_count=50)
     assert decision.should_stop is True
     assert decision.reason == StoppingReason.MAX_QUESTIONS_REACHED
+
+
+def test_thirty_question_policy_and_safety_stops():
+    strategy = StandardStoppingStrategy(min_uncertainty_threshold=0.25)
+    context = make_context(min_questions=30, max_questions=30, max_duration=2700.0)
+    state = AbilityState(
+        dimension_scores={dim.value: 0.0 for dim in CognitiveDimension},
+        uncertainty={dim.value: 0.1 for dim in CognitiveDimension},
+        response_count=29,
+        dimension_coverage={dim.value: 20 for dim in CognitiveDimension},
+    )
+    assert strategy.evaluate(context, state, remaining_candidates_count=1).should_stop is False
+    assert strategy.evaluate(context, state, remaining_candidates_count=0).reason == StoppingReason.QUESTION_BANK_EXHAUSTED
+    timeout = make_context(min_questions=30, max_questions=30, elapsed_time=2700.0, max_duration=2700.0)
+    assert strategy.evaluate(timeout, state, remaining_candidates_count=1).reason == StoppingReason.TIME_EXPIRED
+    completed = replace(state, response_count=30)
+    assert strategy.evaluate(context, completed, remaining_candidates_count=1).reason == StoppingReason.MAX_QUESTIONS_REACHED
 
 def test_stopping_max_duration_expired():
     strategy = StandardStoppingStrategy()

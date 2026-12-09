@@ -225,6 +225,22 @@ class SubmitAnswerService:
         })
         context_metadata["ability_history"] = history
 
+        parameter_snapshots = list(context_metadata.get("response_parameter_snapshots", []))
+        parameter_snapshots.append({
+            "response_id": response_model.id,
+            "question_id": question_version.question_id,
+            "question_version_id": question_version.id,
+            "version": question_version.version,
+            "calibration_status": question_version.calibration_status,
+            "difficulty": question_version.difficulty,
+            "discrimination": question_version.discrimination,
+            "guessing": question_version.guessing,
+            "dimensions": dict(question_version.dimensions or {}),
+            "evaluation_status": eval_result.evaluation_status,
+            "evaluator_version": eval_result.evaluator_version,
+        })
+        context_metadata["response_parameter_snapshots"] = parameter_snapshots
+
         # 11. Update Session Timestamps and Context Metadata
         session.context_metadata = context_metadata
         session.last_activity_at = now_utc

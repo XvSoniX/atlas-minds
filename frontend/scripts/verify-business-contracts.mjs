@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { webcrypto } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
+import { readFile } from 'node:fs/promises'
 import { JSDOM } from 'jsdom'
 import { createServer } from 'vite'
 import React from 'react'
@@ -114,6 +115,12 @@ try {
   await request('auth/schools/school-1/students', 'POST', registered)
   await request('auth/children', 'POST', { firstName: 'آراد', lastName: 'نمونه', nationalId: registered.nationalId, birthDateJalali: '1394/01/01' })
   assert.equal(calls.at(-2).body.nationalId, calls.at(-1).body.nationalId)
+  const workspace = await readFile(new URL('../src/features/business/WorkspacePage.tsx', import.meta.url), 'utf8')
+  for (const path of ['assessments/payments/price', 'assessments/payments/children/${id}', 'assessments/payments/admin/price', 'assessments/payments/admin/discounts']) {
+    assert(workspace.includes(path), `Workspace reads ${path} from the assessment payment service`)
+  }
+  assert(!workspace.includes("'payments/price'"))
+  assert(!workspace.includes('`payments/children/${id}`'))
   console.log('Question, review, trace, school and parent contracts verified')
 } finally {
   await vite.close()

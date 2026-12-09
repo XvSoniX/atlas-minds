@@ -53,3 +53,6 @@ databaseChangeLog:
   - include:
       file: changes/017-independent-students.yaml
       relativeToChangelogFile: true
+  - include:
+      file: changes/018-auto-approve-pending-parents.yaml
+      relativeToChangelogFile: true

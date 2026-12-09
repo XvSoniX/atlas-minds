@@ -3,7 +3,7 @@ export type SessionQuality = 'INTERPRETABLE' | 'CAUTION' | 'INSUFFICIENT'
 const COPY: Record<SessionQuality, { title: string; body: string; tone: string }> = {
   INTERPRETABLE: {
     title: 'نتایج قابل تفسیر است',
-    body: 'شرایط آزمون مناسب بوده و می‌توان به نتایج اتکا کرد.',
+    body: 'کیفیت کلی جلسه برای تفسیر مناسب است؛ میزان شواهد هر بُعد را جداگانه بررسی کنید.',
     tone: 'from-[var(--atlas-turquoise)]/25 to-[var(--atlas-blue)]/15 text-foreground',
   },
   CAUTION: {

@@ -215,6 +215,16 @@ async def test_workflow_orchestrator_full_cycle_and_completion(
     assert completed_summary.completed_at is not None
     assert completed_summary.completion_reason is not None
 
+    from app.infrastructure.persistence.repositories.session_repo import AssessmentSessionRepository
+    completed_session = await AssessmentSessionRepository(db_session).get_session_with_responses(session_id)
+    parameter_snapshots = completed_session.context_metadata["response_parameter_snapshots"]
+    assert len(parameter_snapshots) == 3
+    assert {item["question_version_id"] for item in parameter_snapshots} == {
+        response.question_version_id for response in completed_session.responses
+    }
+    assert all({"difficulty", "discrimination", "guessing", "dimensions", "calibration_status"} <= item.keys()
+               for item in parameter_snapshots)
+
     # Subsequent attempt to submit on COMPLETED session raises SessionNotActiveError
     with pytest.raises(SessionNotActiveError):
         await orchestrator.submit_answer(SubmitAnswerCommand(
@@ -495,6 +505,37 @@ async def test_free_discount_and_wrong_school_are_checked(test_client, seeded_da
 
 
 @pytest.mark.asyncio
+async def test_individual_full_discount_is_listed_and_starts_assessment(test_client, seeded_data, monkeypatch):
+    from datetime import timedelta
+    client, user = test_client
+    profile, _ = seeded_data
+    child_id = "11111111-1111-4111-8111-111111111111"
+
+    async def independent_child(student_id, credentials):
+        return {"studentId": student_id, "age": 15, "schoolId": None, "nationalId": "0084575948", "parentMobile": "09123456789"}
+
+    monkeypatch.setattr("app.api.v1.endpoints.payments.child_context", independent_child)
+    monkeypatch.setattr("app.api.v1.endpoints.assessments.child_context", independent_child)
+    user["roles"] = ["ROLE_ADMIN"]
+    assert (await client.put("/api/v1/assessments/payments/admin/price", json={"amount": 1000})).status_code == 200
+    created = await client.post("/api/v1/assessments/payments/admin/discounts", json={
+        "code": "FAMILY100", "scope": "INDIVIDUAL", "target_national_id": "0084575948", "percent": 100,
+        "expires_at": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat(),
+    })
+    assert created.status_code == 201
+    assert any(item["code"] == "FAMILY100" for item in (await client.get("/api/v1/assessments/payments/admin/discounts")).json())
+    user["roles"] = ["ROLE_PARENT"]
+    assert (await client.get("/api/v1/assessments/payments/price")).json()["amount"] == 1000
+    payment = await client.post("/api/v1/assessments/payments", json={"student_id": child_id, "discount_code": "family100"})
+    assert payment.status_code == 201 and payment.json()["status"] == "PAID" and payment.json()["amount"] == 0
+    payments = await client.get(f"/api/v1/assessments/payments/children/{child_id}")
+    assert payments.status_code == 200 and any(item["id"] == payment.json()["id"] for item in payments.json())
+    assert (await client.post("/api/v1/assessments/payments", json={"student_id": child_id, "discount_code": "family100"})).status_code == 409
+    started = await client.post("/api/v1/assessments/start", json={"student_id": child_id, "payment_id": payment.json()["id"], "profile_code": profile.code})
+    assert started.status_code == 201
+
+
+@pytest.mark.asyncio
 async def test_api_get_status(test_client, seeded_data):
     client, user = test_client
     profile, _ = seeded_data
@@ -704,22 +745,60 @@ async def test_e2e_complete_flow_via_api(test_client, seeded_data, db_session, m
     assert await AssessmentReportRepository(db_session).get_by_session_id(session_id) is not None
     user["id"] = "second-linked-parent"
     pending_report = await client.get(f"/api/v1/assessments/{session_id}/report")
-    assert pending_report.status_code == 403
-    assert pending_report.json()["errorCode"] == "REPORT_PENDING_CLINICAL_REVIEW"
+    assert pending_report.status_code == 200
+    assert pending_report.json()["technical_audit"] is None
+    assert (await client.post(f"/api/v1/assessments/{session_id}/exploration-preview", json={})).status_code == 200
     assert (await client.post(f"/api/v1/assessments/{session_id}/clinical-report/approve")).status_code == 403
 
-    user["roles"] = ["ROLE_COUNSELOR"]
-    async def approved_clinician(path, credentials):
+    clinic_id = "22222222-2222-4222-8222-222222222222"
+    other_clinic_id = "33333333-3333-4333-8333-333333333333"
+    async def identity(path, credentials):
+        if path.endswith("/available-clinics"):
+            return [{"id": clinic_id, "name": "Clinic"}, {"id": other_clinic_id, "name": "Other"}]
+        if path.endswith("/organization-applications"):
+            return [{"id": clinic_id if user["id"] == "clinic-manager" else other_clinic_id, "kind": "CLINIC", "status": "APPROVED"}]
+        if path.endswith("/clinic-memberships"):
+            return [{"clinicId": clinic_id if user["id"] == "counselor" else other_clinic_id, "status": "ACTIVE"}]
         if path.endswith("/active"):
             return {"active": True}
-        return [{"role": "COUNSELOR", "status": "APPROVED"}]
-    monkeypatch.setattr("app.api.v1.endpoints.assessments.auth_get", approved_clinician)
+        return [{"role": "COUNSELOR" if user["roles"] == ["ROLE_COUNSELOR"] else "CLINIC_MANAGER", "status": "APPROVED"}]
+    monkeypatch.setattr("app.api.v1.endpoints.assessments.auth_get", identity)
+    user["roles"] = ["ROLE_COUNSELOR"]
+    user["id"] = "counselor"
+    assert (await client.get("/api/v1/assessments/clinical/reports/grouped")).json() == []
+    assert (await client.get(f"/api/v1/assessments/{session_id}/clinical-report")).status_code == 404
+    assert (await client.post(f"/api/v1/assessments/{session_id}/clinical-report/approve")).status_code == 404
+    user["roles"] = ["ROLE_PARENT"]
+    user["id"] = "different-attacker"
+    assert (await client.post(f"/api/v1/assessments/{session_id}/referrals", json={"clinic_id": clinic_id})).status_code == 403
+    user["id"] = "second-linked-parent"
+    assert (await client.post(f"/api/v1/assessments/{session_id}/referrals", json={"clinic_id": "55555555-5555-4555-8555-555555555555"})).status_code == 404
+    assert (await client.post(f"/api/v1/assessments/{session_id}/referrals", json={"clinic_id": clinic_id})).status_code == 200
+    assert (await client.post(f"/api/v1/assessments/{session_id}/referrals", json={"clinic_id": clinic_id})).status_code == 200
+    assert (await client.get(f"/api/v1/assessments/{session_id}/referrals")).json()["clinic_ids"] == [clinic_id]
+    user["roles"] = ["ROLE_CLINIC_MANAGER"]
+    user["id"] = "other-manager"
+    assert (await client.get("/api/v1/assessments/clinical/reports/grouped")).json() == []
+    assert (await client.get(f"/api/v1/assessments/{session_id}/clinical-report")).status_code == 404
+    user["id"] = "clinic-manager"
+    assert (await client.get("/api/v1/assessments/clinical/reports/grouped")).json()[0]["reports"][0]["session_id"] == session_id
+    user["roles"] = ["ROLE_COUNSELOR"]
+    user["id"] = "counselor"
     grouped = await client.get("/api/v1/assessments/clinical/reports/grouped")
     assert grouped.status_code == 200 and grouped.json()[0]["school_name"] == "School"
     clinical_report = await client.get(f"/api/v1/assessments/{session_id}/clinical-report")
     assert clinical_report.status_code == 200
     assert clinical_report.json()["clinician_review_status"] == "PENDING_REVIEW"
     assert clinical_report.json()["technical_audit"] is not None
+    assert clinical_report.json()["student_age_at_assessment"] > 0
+    assert clinical_report.json()["question_bank_version"]
+    assert clinical_report.json()["completion_reason"] == next_data["stopping_reason"]
+    exploration = clinical_report.json()["exploration"]
+    assert exploration["pathways"] and all(path["general"] for path in exploration["pathways"])
+    assert len(exploration["plan"]["weeks"]) == 4
+    preview_content = clinical_report.json()["parent_content"]
+    assert preview_content is not None
+    assert len(preview_content["dimensions"]) == 5
 
     approved_resp = await client.post(
         f"/api/v1/assessments/{session_id}/clinical-report/approve",
@@ -728,6 +807,7 @@ async def test_e2e_complete_flow_via_api(test_client, seeded_data, db_session, m
     assert approved_resp.status_code == 200
     assert approved_resp.json()["clinician_review_status"] == "APPROVED"
     assert approved_resp.json()["clinician_notes"] == "تأیید نهایی برای ارائه به خانواده."
+    assert approved_resp.json()["parent_content"] == preview_content
 
     async def revoked_clinician(path, credentials):
         return [{"role": "COUNSELOR", "status": "REJECTED"}]
@@ -741,6 +821,14 @@ async def test_e2e_complete_flow_via_api(test_client, seeded_data, db_session, m
     assert report.json()["school_name"] == "School"
     assert report.json()["clinician_review_status"] == "APPROVED"
     assert report.json()["technical_audit"] is None
+    assert report.json()["parent_content"] == preview_content
+    assert report.json()["exploration"] == exploration
+    preview = await client.post(f"/api/v1/assessments/{session_id}/exploration-preview", json={"interests": ["data"], "max_minutes": 10})
+    assert preview.status_code == 200
+    assert all(item["minutes"] <= 10 for item in preview.json()["activities"])
+    assert (await client.post(f"/api/v1/assessments/{session_id}/exploration-preview", json={"interests": ["unknown"]})).status_code == 400
+    assert report.json()["clinician_notes"] == "تأیید نهایی برای ارائه به خانواده."
+    assert (await client.get(f"/api/v1/assessments/{session_id}/report")).json() == report.json()
 
     # Step 5: Verify subsequent action rejected
     post_complete_resp = await client.get(f"/api/v1/assessments/{session_id}/next-question")
