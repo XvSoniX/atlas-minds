@@ -140,7 +140,6 @@ function ClinicalPanel() {
   return <Card title="میز کار تخصصی"><Link className="business-link" to="/clinician">ورود به پنل مشاور و بررسی سؤال‌ها</Link><h3>کارنامه‌های دانش‌آموزان به تفکیک مدرسه</h3>{error && <div className="profile-feedback error" role="alert">{error}</div>}{!error && !groups.length && <p>کارنامه‌ای برای نمایش وجود ندارد.</p>}{groups.map((group) => <div key={group.school_id || group.school_name || 'unknown'}><h3>{group.school_name || 'مدرسه ثبت نشده'}</h3>{group.reports.map((report) => <div className="business-entry" key={report.session_id}><span>شناسه دانش‌آموز: {report.student_id} · {new Date(report.completed_at).toLocaleDateString('fa-IR')}</span><Link className="business-link" to={`/assessment/report?session=${encodeURIComponent(report.session_id)}&clinical=1`}>مشاهده کارنامه</Link></div>)}</div>)}</Card>
 }
 function ParentPanel({ children, busy, run, navigate }: { children: Student[]; busy: boolean; run: Run; navigate: ReturnType<typeof useNavigate> }) {
-  const [childMode, setChildMode] = useState<'INDEPENDENT' | 'SCHOOL'>('INDEPENDENT')
   const [form, setForm] = useState({ firstName: '', lastName: '', nationalId: '', birthDateJalali: '' })
   const [schools, setSchools] = useState<{ id: string; name: string }[]>([])
   const [transfers, setTransfers] = useState<Transfer[]>([])
@@ -156,9 +155,9 @@ function ParentPanel({ children, busy, run, navigate }: { children: Student[]; b
     const [schoolList, transferList, mobileList] = await Promise.all([request<typeof schools>('auth/schools'), request<Transfer[]>('auth/children/transfers'), request<typeof mobiles>('auth/children/mobile-changes')])
     setSchools(schoolList); setTransfers(transferList); setMobiles(mobileList)
   }, [])
-  useEffect(() => { reload().catch((error: Error) => setPanelError(error.message)); request<{ amount: number }>('payments/price').then((result) => setPrice(result.amount)).catch((error: Error) => setPanelError(error.message)) }, [reload])
+  useEffect(() => { reload().catch((error: Error) => setPanelError(error.message)); request<{ amount: number }>('assessments/payments/price').then((result) => setPrice(result.amount)).catch((error: Error) => setPanelError(error.message)) }, [reload])
   const loadChild = useCallback(async (id: string) => {
-    const [paymentList, sessionList] = await Promise.all([request<Payment[]>(`payments/children/${id}`), request<Session[]>(`assessments/children/${id}`)])
+    const [paymentList, sessionList] = await Promise.all([request<Payment[]>(`assessments/payments/children/${id}`), request<Session[]>(`assessments/children/${id}`)])
     setPayments(paymentList); setSessions(sessionList)
   }, [])
   useEffect(() => { if (selected) loadChild(selected).catch((error: Error) => setPanelError(error.message)); else { setPayments([]); setSessions([]) } }, [selected, loadChild])

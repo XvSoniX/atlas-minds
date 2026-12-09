@@ -24,7 +24,7 @@ export interface Transfer {
   id: string; studentId: string; status: string; sourceSchoolId: string; destinationSchoolId: string
   studentFirstName: string; studentLastName: string; sourceSchoolName: string; destinationSchoolName: string
 }
-export interface Payment { id: string; status: string; amount: number; session_id: string | null; grant_synced?: boolean }
+export interface Payment { id: string; status: string; amount: number; session_id: string | null }
 export interface Session { session_id: string; status: string; school_name: string | null }
 
 export async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {

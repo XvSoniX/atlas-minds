@@ -30,11 +30,9 @@ server {
     proxy_send_timeout 60s;
     set $monolith modular-monolith:8090;
     set $assessment assessment:8000;
-    set $payment payment:8000;
     set $frontend frontend:3000;
     location ~ ^/api/v1/(auth|users|admin|consulting)(/|$) { proxy_pass http://$monolith; }
     location ~ ^/api/v1/assessments(/|$) { proxy_pass http://$assessment; }
-    location ~ ^/api/v1/payments(/|$) { proxy_pass http://$payment; }
     location /api/ { return 404; }
     location / { proxy_pass http://$frontend; }
 }

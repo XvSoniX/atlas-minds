@@ -237,14 +237,6 @@ async def start_assessment(
         payment.status = "STARTED"
         db.add(PaymentEventModel(payment_id=payment.id, event_type="ASSESSMENT_STARTED"))
         await db.commit()
-        if settings.INTERNAL_SERVICE_TOKEN:
-            try:
-                async with httpx.AsyncClient(timeout=3.0) as client:
-                    await client.post(f"{settings.PAYMENT_SERVICE_BASE_URL.rstrip('/')}/api/v1/payments/internal/{payment.id}/started",
-                                      json={"session_id": result.session_id},
-                                      headers={"X-Internal-Service-Token": settings.INTERNAL_SERVICE_TOKEN})
-            except httpx.HTTPError:
-                pass  # The Assessment database remains authoritative for consumed grants.
         return result
     except Exception as e:
         await db.rollback()
