@@ -140,6 +140,7 @@ function ClinicalPanel() {
   return <Card title="میز کار تخصصی"><Link className="business-link" to="/clinician">ورود به پنل مشاور و بررسی سؤال‌ها</Link><h3>کارنامه‌های دانش‌آموزان به تفکیک مدرسه</h3>{error && <div className="profile-feedback error" role="alert">{error}</div>}{!error && !groups.length && <p>کارنامه‌ای برای نمایش وجود ندارد.</p>}{groups.map((group) => <div key={group.school_id || group.school_name || 'unknown'}><h3>{group.school_name || 'مدرسه ثبت نشده'}</h3>{group.reports.map((report) => <div className="business-entry" key={report.session_id}><span>شناسه دانش‌آموز: {report.student_id} · {new Date(report.completed_at).toLocaleDateString('fa-IR')}</span><Link className="business-link" to={`/assessment/report?session=${encodeURIComponent(report.session_id)}&clinical=1`}>مشاهده کارنامه</Link></div>)}</div>)}</Card>
 }
 function ParentPanel({ children, busy, run, navigate }: { children: Student[]; busy: boolean; run: Run; navigate: ReturnType<typeof useNavigate> }) {
+  const [childMode, setChildMode] = useState<'INDEPENDENT' | 'SCHOOL'>('INDEPENDENT')
   const [form, setForm] = useState({ firstName: '', lastName: '', nationalId: '', birthDateJalali: '' })
   const [schools, setSchools] = useState<{ id: string; name: string }[]>([])
   const [transfers, setTransfers] = useState<Transfer[]>([])
