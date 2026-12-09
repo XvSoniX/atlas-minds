@@ -15,19 +15,31 @@ public class RabbitOtpSender implements OtpSender {
     private final RabbitTemplate rabbitTemplate;
     private final ObjectMapper objectMapper;
     private final String queue;
-    private final int templateId;
+    private final int otpTemplateId;
+    private final int passwordResetTemplateId;
 
     public RabbitOtpSender(RabbitTemplate rabbitTemplate, ObjectMapper objectMapper,
                            @Value("${atlasminds.notification.sms.queue}") String queue,
-                           @Value("${atlasminds.notification.sms.template-id}") int templateId) {
+                           @Value("${atlasminds.notification.sms.otp-template-id}") int otpTemplateId,
+                           @Value("${atlasminds.notification.sms.password-reset-template-id}") int passwordResetTemplateId) {
         this.rabbitTemplate = rabbitTemplate;
         this.objectMapper = objectMapper;
         this.queue = queue;
-        this.templateId = templateId;
+        this.otpTemplateId = otpTemplateId;
+        this.passwordResetTemplateId = passwordResetTemplateId;
     }
 
     @Override
     public void send(String mobile, String code) {
+        sendWithTemplate(mobile, code, otpTemplateId);
+    }
+
+    @Override
+    public void sendPasswordReset(String mobile, String code) {
+        sendWithTemplate(mobile, code, passwordResetTemplateId);
+    }
+
+    private void sendWithTemplate(String mobile, String code, int templateId) {
         if (templateId <= 0 || mobile == null || mobile.isBlank() || code == null || code.isBlank() || code.length() > 25) {
             throw new IllegalArgumentException("Invalid SMS verification request or template configuration");
         }

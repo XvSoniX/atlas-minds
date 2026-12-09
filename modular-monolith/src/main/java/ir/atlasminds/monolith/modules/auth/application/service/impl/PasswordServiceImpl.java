@@ -186,7 +186,7 @@ public class PasswordServiceImpl implements PasswordService {
                 now
         ));
         if (otpSender != null) {
-            otpSender.send(mobile, code);
+            otpSender.sendPasswordReset(mobile, code);
         }
         log.info("Issued mobile OTP password reset for user {}", user.getId());
     }

@@ -37,11 +37,10 @@ public class PasswordResetSmsService {
 
     @Transactional
     public void request(PasswordResetSmsRequest request) {
-        String email = IdentifierNormalizer.normalize(request.email(), IdentifierTypeEnum.EMAIL);
-        if (!rateLimiter.allow("sms-request:" + email)) throw new TooManyRequestsException();
-        CredentialEntity credential = credentials.findByIdentifierTypeAndIdentifier(IdentifierTypeEnum.EMAIL, email).orElse(null);
+        if (!rateLimiter.allow("sms-request:" + request.mobile())) throw new TooManyRequestsException();
+        CredentialEntity credential = findCredential(request.email(), request.mobile());
         if (credential == null || !AccountStatusRules.canAuthenticate(credential.getUser())
-                || !applications.existsByUserIdAndMobileAndMobileVerifiedTrue(credential.getUser().getId(), request.mobile())) return;
+                || !hasVerifiedMobile(credential, request.mobile())) return;
 
         Instant now = Instant.now();
         PasswordResetOtpEntity otp = otps.findLocked(credential.getUser().getId()).orElseGet(PasswordResetOtpEntity::new);
@@ -52,19 +51,18 @@ public class PasswordResetSmsService {
         otp.setExpiresAt(now.plusSeconds(300));
         otp.setAttempts(0);
         otps.saveAndFlush(otp);
-        sender.send(request.mobile(), code);
+        sender.sendPasswordReset(request.mobile(), code);
         log.info("Password reset SMS queued for user {}", credential.getUser().getId());
     }
 
     @Transactional(noRollbackFor = PasswordResetFailedException.class)
     public void reset(PasswordResetSmsConfirm request) {
-        String email = IdentifierNormalizer.normalize(request.email(), IdentifierTypeEnum.EMAIL);
-        CredentialEntity credential = credentials.findByIdentifierTypeAndIdentifier(IdentifierTypeEnum.EMAIL, email).orElse(null);
+        CredentialEntity credential = findCredential(request.email(), request.mobile());
         if (credential == null || !AccountStatusRules.canAuthenticate(credential.getUser())) throw new PasswordResetFailedException();
         PasswordResetOtpEntity otp = otps.findLocked(credential.getUser().getId()).orElse(null);
         if (otp == null || otp.getAttempts() >= 5 || !otp.getExpiresAt().isAfter(Instant.now())
                 || !otp.getMobile().equals(request.mobile())
-                || !applications.existsByUserIdAndMobileAndMobileVerifiedTrue(credential.getUser().getId(), request.mobile())) {
+                || !hasVerifiedMobile(credential, request.mobile())) {
             throw new PasswordResetFailedException();
         }
         otp.setAttempts(otp.getAttempts() + 1);
@@ -81,5 +79,19 @@ public class PasswordResetSmsService {
         resetTokens.consumeActiveByUserId(credential.getUser().getId(), now);
         refreshTokens.logoutAll(credential.getUser().getId());
         log.info("Password reset by SMS completed for user {}", credential.getUser().getId());
+    }
+
+    private CredentialEntity findCredential(String email, String mobile) {
+        if (email == null) {
+            return credentials.findByIdentifierTypeAndIdentifier(IdentifierTypeEnum.USERNAME, mobile).orElse(null);
+        }
+        return credentials.findByIdentifierTypeAndIdentifier(IdentifierTypeEnum.EMAIL,
+                IdentifierNormalizer.normalize(email, IdentifierTypeEnum.EMAIL)).orElse(null);
+    }
+
+    private boolean hasVerifiedMobile(CredentialEntity credential, String mobile) {
+        return (credential.getIdentifierType() == IdentifierTypeEnum.USERNAME
+                && mobile.equals(credential.getIdentifier()) && Boolean.TRUE.equals(credential.getVerified()))
+                || applications.existsByUserIdAndMobileAndMobileVerifiedTrue(credential.getUser().getId(), mobile);
     }
 }

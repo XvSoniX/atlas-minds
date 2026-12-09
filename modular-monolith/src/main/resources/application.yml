@@ -90,7 +90,8 @@ atlasminds:
       enabled: ${SMS_IR_ENABLED:false}
       url: https://api.sms.ir/v1/send/verify
       api-key: ${SMS_IR_API_KEY:}
-      template-id: ${SMS_IR_TEMPLATE_ID:0}
+      otp-template-id: ${SMS_IR_OTP_TEMPLATE_ID:0}
+      password-reset-template-id: ${SMS_IR_PASSWORD_RESET_TEMPLATE_ID:0}
       queue: notification.sms.verify
       dead-letter-queue: notification.sms.verify.dead
   user:

@@ -45,12 +45,41 @@ class PasswordResetSmsServiceTest {
     @InjectMocks PasswordResetSmsService service;
 
     @Test
+    void sendsCodeToVerifiedMobileLogin() {
+        UserEntity user = UserEntity.create(AccountStatusEnum.ACTIVE, Instant.now());
+        UUID userId = UUID.randomUUID();
+        ReflectionTestUtils.setField(user, "id", userId);
+        CredentialEntity credential = CredentialEntity.create(user, "09123456789", IdentifierTypeEnum.USERNAME, "hash", true, Instant.now());
+        when(rateLimiter.allow("sms-request:09123456789")).thenReturn(true);
+        when(credentials.findByIdentifierTypeAndIdentifier(IdentifierTypeEnum.USERNAME, "09123456789")).thenReturn(Optional.of(credential));
+        when(encoder.encode(any())).thenReturn("encoded-code");
+
+        service.request(new PasswordResetSmsRequest(null, "09123456789"));
+
+        verify(otps).saveAndFlush(any(PasswordResetOtpEntity.class));
+        verify(sender).sendPasswordReset(eq("09123456789"), any());
+    }
+
+    @Test
+    void refusesUnverifiedMobileLogin() {
+        UserEntity user = UserEntity.create(AccountStatusEnum.ACTIVE, Instant.now());
+        ReflectionTestUtils.setField(user, "id", UUID.randomUUID());
+        CredentialEntity credential = CredentialEntity.create(user, "09123456789", IdentifierTypeEnum.USERNAME, "hash", false, Instant.now());
+        when(rateLimiter.allow("sms-request:09123456789")).thenReturn(true);
+        when(credentials.findByIdentifierTypeAndIdentifier(IdentifierTypeEnum.USERNAME, "09123456789")).thenReturn(Optional.of(credential));
+
+        service.request(new PasswordResetSmsRequest(null, "09123456789"));
+
+        verify(sender, never()).sendPasswordReset(any(), any());
+    }
+
+    @Test
     void doesNotSendToUnverifiedMobile() {
         CredentialEntity credential = credential();
-        when(rateLimiter.allow("sms-request:user@example.com")).thenReturn(true);
+        when(rateLimiter.allow("sms-request:09123456789")).thenReturn(true);
         when(credentials.findByIdentifierTypeAndIdentifier(IdentifierTypeEnum.EMAIL, "user@example.com")).thenReturn(Optional.of(credential));
         service.request(new PasswordResetSmsRequest("user@example.com", "09123456789"));
-        verify(sender, never()).send(any(), any());
+        verify(sender, never()).sendPasswordReset(any(), any());
         verify(otps, never()).saveAndFlush(any());
     }
 

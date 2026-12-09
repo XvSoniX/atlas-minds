@@ -18,7 +18,7 @@ class RabbitOtpSenderTest {
     void publishesVerificationPayload() {
         RabbitTemplate rabbit = org.mockito.Mockito.mock(RabbitTemplate.class);
         JsonMapper mapper = JsonMapper.builder().build();
-        RabbitOtpSender sender = new RabbitOtpSender(rabbit, mapper, "verify", 123456);
+        RabbitOtpSender sender = new RabbitOtpSender(rabbit, mapper, "verify", 123456, 654321);
 
         sender.send("9191234567", "12345");
 
@@ -34,9 +34,24 @@ class RabbitOtpSenderTest {
     @Test
     void rejectsInvalidTemplateBeforePublishing() {
         RabbitTemplate rabbit = org.mockito.Mockito.mock(RabbitTemplate.class);
-        RabbitOtpSender sender = new RabbitOtpSender(rabbit, JsonMapper.builder().build(), "verify", 0);
+        RabbitOtpSender sender = new RabbitOtpSender(rabbit, JsonMapper.builder().build(), "verify", 0, 654321);
 
         assertThrows(IllegalArgumentException.class, () -> sender.send("9191234567", "12345"));
         verifyNoInteractions(rabbit);
+    }
+
+    @Test
+    void publishesPasswordResetWithItsOwnTemplate() {
+        RabbitTemplate rabbit = org.mockito.Mockito.mock(RabbitTemplate.class);
+        JsonMapper mapper = JsonMapper.builder().build();
+        RabbitOtpSender sender = new RabbitOtpSender(rabbit, mapper, "verify", 123456, 654321);
+
+        sender.sendPasswordReset("9191234567", "12345");
+
+        ArgumentCaptor<String> payload = ArgumentCaptor.forClass(String.class);
+        verify(rabbit).convertAndSend(eq(""), eq("verify"), payload.capture());
+        VerifySmsRequest request = mapper.readValue(payload.getValue(), VerifySmsRequest.class);
+        assertEquals(654321, request.templateId());
+        assertEquals("12345", request.parameters().getFirst().value());
     }
 }
