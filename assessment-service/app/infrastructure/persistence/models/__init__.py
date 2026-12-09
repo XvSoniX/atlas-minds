@@ -4,7 +4,7 @@ from app.infrastructure.persistence.models.session import AssessmentSessionModel
 from app.infrastructure.persistence.models.snapshot import AbilitySnapshotModel
 from app.infrastructure.persistence.models.report import AssessmentReportModel
 from app.infrastructure.persistence.models.referral import AssessmentReportReferralModel
-from app.infrastructure.persistence.models.payment import AssessmentPriceModel, DiscountModel, AssessmentPaymentModel, DiscountRedemptionModel, PaymentAttemptModel, PaymentEventModel
+from app.infrastructure.persistence.models.payment import AssessmentPriceModel, DiscountModel, AssessmentPaymentModel, DiscountRedemptionModel
 from app.simulation.persistence.models import SimulationRunModel, SimulationParticipantResultModel
 from app.evaluation.persistence.models import (
     EvaluationRunModel,

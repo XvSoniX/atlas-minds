@@ -48,6 +48,9 @@ databaseChangeLog:
       file: changes/016-student-deletion-requests.yaml
       relativeToChangelogFile: true
   - include:
+      file: changes/017-password-reset-otp.yaml
+      relativeToChangelogFile: true
+  - include:
       file: changes/017-independent-students.yaml
       relativeToChangelogFile: true
   - include:
