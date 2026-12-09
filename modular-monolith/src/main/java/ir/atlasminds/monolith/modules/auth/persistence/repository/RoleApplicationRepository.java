@@ -18,6 +18,7 @@ public interface RoleApplicationRepository extends JpaRepository<RoleApplication
     List<RoleApplicationEntity> findByUserIdOrderByCreatedAtAsc(UUID userId);
     List<RoleApplicationEntity> findByStatusOrderByUpdatedAtAsc(RoleRequestStatus status);
     List<RoleApplicationEntity> findByMobileAndRequestedRoleAndStatus(String mobile, BusinessRole role, RoleRequestStatus status);
+    boolean existsByUserIdAndMobileAndMobileVerifiedTrue(UUID userId, String mobile);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from RoleApplicationEntity a where a.id = :id")

@@ -14,6 +14,7 @@ import ir.atlasminds.monolith.modules.auth.application.exception.PasswordResetFa
 import ir.atlasminds.monolith.modules.auth.application.exception.TooManyRequestsException;
 import ir.atlasminds.monolith.modules.auth.persistence.repository.CredentialRepository;
 import ir.atlasminds.monolith.modules.auth.persistence.repository.PasswordResetTokenRepository;
+import ir.atlasminds.monolith.modules.auth.persistence.repository.PasswordResetOtpRepository;
 import ir.atlasminds.monolith.modules.auth.application.service.impl.PasswordServiceImpl;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -48,6 +49,9 @@ class PasswordServiceTest {
 
     @Mock
     private PasswordResetTokenRepository passwordResetTokenRepository;
+
+    @Mock
+    private PasswordResetOtpRepository passwordResetOtpRepository;
 
     @Mock
     private PasswordEncoder passwordEncoder;

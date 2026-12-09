@@ -1,6 +1,16 @@
 spring:
+  config:
+    import: optional:file:.env[.properties]
   application:
     name: modular-monolith
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    listener:
+      simple:
+        default-requeue-rejected: false
   servlet:
     multipart:
       max-file-size: 5MB
@@ -75,6 +85,14 @@ logging:
     level: "%5p [correlationId=%X{correlationId:-}]"
 
 atlasminds:
+  notification:
+    sms:
+      enabled: ${SMS_IR_ENABLED:false}
+      url: https://api.sms.ir/v1/send/verify
+      api-key: ${SMS_IR_API_KEY:}
+      template-id: ${SMS_IR_TEMPLATE_ID:0}
+      queue: notification.sms.verify
+      dead-letter-queue: notification.sms.verify.dead
   user:
     age-limits:
       min: 8

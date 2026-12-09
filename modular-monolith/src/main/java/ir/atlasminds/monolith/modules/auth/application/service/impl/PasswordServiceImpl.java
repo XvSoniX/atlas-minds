@@ -13,6 +13,7 @@ import ir.atlasminds.monolith.modules.auth.application.exception.PasswordResetFa
 import ir.atlasminds.monolith.modules.auth.application.exception.TooManyRequestsException;
 import ir.atlasminds.monolith.modules.auth.persistence.repository.CredentialRepository;
 import ir.atlasminds.monolith.modules.auth.persistence.repository.PasswordResetTokenRepository;
+import ir.atlasminds.monolith.modules.auth.persistence.repository.PasswordResetOtpRepository;
 import ir.atlasminds.monolith.modules.auth.application.service.AccountStatusRules;
 import ir.atlasminds.monolith.modules.auth.application.service.IdentifierNormalizer;
 import ir.atlasminds.monolith.modules.auth.application.service.OtpSender;
@@ -49,6 +50,7 @@ public class PasswordServiceImpl implements PasswordService {
 
     private final CredentialRepository credentialRepository;
     private final PasswordResetTokenRepository passwordResetTokenRepository;
+    private final PasswordResetOtpRepository passwordResetOtpRepository;
     private final PasswordEncoder passwordEncoder;
     private final RefreshTokenService refreshTokenService;
     private final PasswordResetNotifier passwordResetNotifier;
@@ -81,6 +83,7 @@ public class PasswordServiceImpl implements PasswordService {
             credential.assignUpdatedAt(now);
         }
         refreshTokenService.logoutAll(userId);
+        passwordResetOtpRepository.deleteById(userId);
         log.info("Password changed for user {}", userId);
     }
 
@@ -149,6 +152,7 @@ public class PasswordServiceImpl implements PasswordService {
         }
         token.setUsedAt(now);
         passwordResetTokenRepository.consumeActiveByUserIdExcept(user.getId(), token.getId(), now);
+        passwordResetOtpRepository.deleteById(user.getId());
         refreshTokenService.logoutAll(user.getId());
         log.info("Password reset completed for user {}", user.getId());
     }

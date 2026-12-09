@@ -1,11 +1,13 @@
 package ir.atlasminds.monolith.modules.auth.application.service;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 @Component
+@ConditionalOnProperty(name = "atlasminds.notification.sms.enabled", havingValue = "false", matchIfMissing = true)
 public class DevelopmentOtpSender implements OtpSender {
     private final boolean enabled;
 
