@@ -36,7 +36,7 @@ class RoleOnboardingIntegrationTest extends IsolatedAuthTest {
     }
 
     @Test
-    void parentMustVerifyMobileAndBeApprovedBeforeBusinessAccess() throws Exception {
+    void parentMustVerifyMobileAndIsApprovedAutomatically() throws Exception {
         String credentials = "{\"identifier\":\"parent-onboarding\",\"identifierType\":\"USERNAME\",\"password\":\"example-password\"}";
         mvc.perform(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON).content(credentials)).andExpect(status().isCreated());
         String login = mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON).content(credentials))
@@ -57,13 +57,7 @@ class RoleOnboardingIntegrationTest extends IsolatedAuthTest {
                 .andExpect(status().isBadRequest());
         mvc.perform(post(base + "/otp/verify").header("Authorization", auth).contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"12345\"}"))
                 .andExpect(status().isNoContent());
-        mvc.perform(post(base + "/submit").header("Authorization", auth)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PENDING"));
-        mvc.perform(post("/api/v1/auth/admin/role-applications/" + id + "/review").header("Authorization", "Bearer " + adminToken())
-                .contentType(MediaType.APPLICATION_JSON).content("{\"decision\":\"CHANGES_REQUESTED\",\"note\":\"Please correct the name\"}"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CHANGES_REQUESTED"));
-        mvc.perform(put("/api/v1/auth/role-applications/PARENT").header("Authorization", auth)
-                .contentType(MediaType.APPLICATION_JSON).content(draft)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("DRAFT"));
-        mvc.perform(post(base + "/submit").header("Authorization", auth)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PENDING"));
+        mvc.perform(post(base + "/submit").header("Authorization", auth)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("APPROVED"));
         mvc.perform(get("/api/v1/auth/admin/role-applications").header("Authorization", auth)).andExpect(status().isForbidden());
         String admin = "Bearer " + adminToken();
         String userId = mapper.readTree(login).get("id").asString();
@@ -71,9 +65,6 @@ class RoleOnboardingIntegrationTest extends IsolatedAuthTest {
         mvc.perform(post("/api/v1/auth/admin/users/" + userId + "/roles").header("Authorization", admin)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"roleId\":\"" + parentRoleId + "\"}"))
                 .andExpect(status().isForbidden());
-        mvc.perform(post("/api/v1/auth/admin/role-applications/" + id + "/review").header("Authorization", admin)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"decision\":\"APPROVED\"}"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("APPROVED"));
         String newLogin = mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON).content(credentials))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         String newToken = mapper.readTree(newLogin).get("accessToken").asString();

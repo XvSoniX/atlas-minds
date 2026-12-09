@@ -27,6 +27,8 @@ from app.application.exceptions import (
     SnapshotNotFoundError,
 )
 from app.application.services.report_analysis import build_report_analysis
+from app.application.services.parent_report_content import build_parent_content
+from app.application.services.exploration_bundle import build_exploration_bundle
 
 
 class AssessmentReportService:
@@ -249,15 +251,40 @@ class AssessmentReportService:
         if snapshot.answered_question_count < 5:
             quality_status = "INSUFFICIENT"
             quality_reasons.append("تعداد گویه‌های پاسخ‌داده‌شده برای استنتاج پایدار کافی نیست.")
-        elif rapid_count >= 2 or avg_unc > 0.75:
+        elif (rapid_count >= 2 or avg_unc > 0.75
+              or any(item.evidence_count < 2 for item in overview_list)
+              or session_meta.get("completion_reason") in ("TIME_EXPIRED", "MAX_DURATION_REACHED", "QUESTION_BANK_EXHAUSTED", "NO_ELIGIBLE_CANDIDATES", "MANUALLY_TERMINATED")):
             quality_status = "CAUTION"
             if rapid_count >= 2:
                 quality_reasons.append(f"ثبت {rapid_count} پاسخ بسیار سریع (کمتر از ۱.۵ ثانیه) که نیازمند تفسیر با احتیاط است.")
             if avg_unc > 0.75:
                 quality_reasons.append("پوشش شواهد در برخی ابعاد هنوز در سطح مقدماتی است.")
+            if any(item.evidence_count < 2 for item in overview_list):
+                quality_reasons.append("در دست‌کم یک بُعد، پوشش به حداقل فعلی دو شاهد نرسیده است.")
         else:
             quality_status = "INTERPRETABLE"
-            quality_reasons.append("نشست با پایداری مناسب، پوشش کافی گویه‌ها و کیفیت فنی سالم تکمیل شد.")
+            quality_reasons.append("در بررسی خودکار جلسه، محدودیت‌های تعریف‌شده برای تعداد پاسخ، پوشش و سرعت پاسخ مشاهده نشد؛ این به‌تنهایی اعتبار سنجش را تأیید نمی‌کند.")
+
+        parameter_snapshots = session_meta.get("response_parameter_snapshots") or []
+        response_ids = {response.id for response in session.responses}
+        captured_ids = {item.get("response_id") for item in parameter_snapshots}
+        calibration_verified = bool(response_ids) and response_ids == captured_ids and all(
+            item.get("calibration_status") == "CALIBRATED" for item in parameter_snapshots
+        )
+        if not calibration_verified:
+            quality_reasons.append("کالیبراسیون تمام سؤال‌های پاسخ‌داده‌شده در زمان آزمون ثبت و تأیید نشده است؛ تفسیر نتایج نیازمند احتیاط است.")
+            conf_audit.overall_confidence = "PRELIMINARY"
+            conf_audit.coverage_summary = "به دلیل نبود شواهد کافی از کالیبراسیون، دقت مدل به‌تنهایی اعتبار نتیجه را اثبات نمی‌کند."
+
+        completion_labels = {
+            "TIME_EXPIRED": "نشست به دلیل محدودیت زمان پایان یافت؛ نتیجه با احتیاط بررسی شود.",
+            "MAX_DURATION_REACHED": "نشست به دلیل محدودیت زمان پایان یافت؛ نتیجه با احتیاط بررسی شود.",
+            "QUESTION_BANK_EXHAUSTED": "سؤال مناسب دیگری در بانک در دسترس نبود؛ نتیجه با احتیاط بررسی شود.",
+            "NO_ELIGIBLE_CANDIDATES": "سؤال مناسب دیگری در بانک در دسترس نبود؛ نتیجه با احتیاط بررسی شود.",
+            "MANUALLY_TERMINATED": "نشست به‌صورت دستی پایان یافت؛ دلیل توقف و کفایت شواهد را با مشاور بررسی کنید.",
+        }
+        if session_meta.get("completion_reason") in completion_labels:
+            quality_reasons.append(completion_labels[session_meta["completion_reason"]])
 
         if rapid_count > 0:
             anomaly_flags.append(f"تعداد {rapid_count} پاسخ شتاب‌زده (زیر ۱.۵ ثانیه) شناسایی و برای حفظ دقت در برآورد نهایی خنثی شد.")
@@ -286,6 +313,8 @@ class AssessmentReportService:
                 narrative.family_reading if narrative else description
             )
 
+        exploration = build_exploration_bundle(overview_list, quality_status, session.student_age)
+
         # 10. Assemble AssessmentReportDTO
         report_id = str(uuid.uuid4())
         report_dto = AssessmentReportDTO(
@@ -295,11 +324,14 @@ class AssessmentReportService:
             school_id=(session.context_metadata or {}).get("school_id"),
             school_name=(session.context_metadata or {}).get("school_name"),
             assessment_profile_id=session.profile_id,
+            student_age_at_assessment=session.student_age,
+            question_bank_version=session.question_bank_version,
+            completion_reason=session_meta.get("completion_reason"),
             completed_at=completed_at,
             total_answered_questions=snapshot.answered_question_count,
             total_duration_seconds=round(total_duration, 1),
             algorithm_version=session.algorithm_version,
-            report_version="2.1.0-analytical",
+            report_version="2.2.0-parent-narrative",
             report_mode="RULE_BASED_ANALYTICAL",
             clinician_review_status="PENDING_REVIEW",
             quality_status=quality_status,
@@ -309,6 +341,8 @@ class AssessmentReportService:
             growth_areas=growth_areas,
             confidence_audit=conf_audit,
             dimension_narratives=analysis.narratives,
+            parent_content=build_parent_content(overview_list, quality_status, session.id, analysis.technical_audit.claim_allowed),
+            exploration=exploration,
             technical_audit=analysis.technical_audit,
             general_summary=analysis.general_summary,
             observed_highlights=analysis.observed_highlights,
@@ -324,7 +358,7 @@ class AssessmentReportService:
             session_id=session.id,
             student_id=session.student_id,
             snapshot_id=snapshot.id,
-            report_version="1.0.0",
+            report_version="2.2.0-parent-narrative",
             algorithm_version=session.algorithm_version,
             report_payload=report_dto.model_dump(mode="json"),
             generated_at=now_utc,

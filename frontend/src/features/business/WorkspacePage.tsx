@@ -105,7 +105,7 @@ export default function WorkspacePage() {
     <header className="profile-topbar"><Link to="/" className="profile-breadcrumb">خانه</Link><AccountActions /></header><section className="profile-heading"><div><span className="eyebrow"><span /> فضای شخصی شما</span><h1>میز کار من</h1><p>درخواست‌ها و فعالیت‌های خود را از اینجا مدیریت کنید.</p></div><Link className="business-link" to="/">بازگشت به خانه</Link></section>
     {(busy || error || notice) && <div className={`business-toast ${error ? 'is-error' : ''}`} role={error ? 'alert' : 'status'} aria-live="polite">{busy && <span className="business-spinner" aria-hidden="true" />}<span>{busy ? 'در حال انجام عملیات…' : error || notice}</span>{!busy && <button type="button" aria-label="بستن پیام" onClick={() => { setError(''); setNotice('') }}>×</button>}</div>}
     {loading ? <Card title="در حال دریافت اطلاعات">لطفاً کمی صبر کنید…</Card> : <>
-      {!isAdmin && <Card title="نقش‌ها و احراز هویت"><p>برای هر نقش درخواست جداگانه ثبت کنید. دسترسی پس از تأیید فعال می‌شود.</p>
+      {!isAdmin && <Card title="نقش‌ها و احراز هویت"><p>برای هر نقش درخواست جداگانه ثبت کنید. نقش والد پس از تکمیل اطلاعات و تأیید شماره موبایل فعال می‌شود؛ سایر نقش‌ها نیاز به بررسی دارند.</p>
         <div className="business-tags">{applications.map((item) => <button type="button" key={item.id} className={role === item.role ? 'selected' : ''} onClick={() => setRole(item.role)}>{roleNames[item.role]}: {label(item.status)}</button>)}{!applications.length && <span>هنوز درخواستی ثبت نشده است.</span>}</div>
         <label className="business-field"><span>نقش درخواستی</span><select value={role} onChange={(event) => setRole(event.target.value as BusinessRole)}>{Object.entries(roleNames).map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></label>
         {current?.status === 'APPROVED' || current?.status === 'PENDING' ? <p className="business-note">{current.status === 'PENDING' ? role === 'COUNSELOR' ? 'درخواست شما ثبت شده است؛ لطفاً تا بررسی مدیر کلینیک صبر کنید.' : 'اطلاعات شما ثبت شده است؛ لطفاً تا بررسی درخواست صبر کنید.' : 'این نقش تأیید شده است.'}</p> : <form className="business-form" onSubmit={saveRole}>
@@ -119,7 +119,7 @@ export default function WorkspacePage() {
           <Field label="کد تأیید" value={otp} onChange={setOtp} /><Action disabled={busy || !otp} onClick={() => void run(() => request(`auth/role-applications/${current.id}/otp/verify`, 'POST', { code: latinDigits(otp) }), 'شماره موبایل تأیید شد.')}>تأیید شماره</Action></>}
           {(role === 'SCHOOL_MANAGER' || role === 'CLINIC_MANAGER') && <><p className="business-step">۲. مدرک سمت را ثبت کنید {current.hasDocument && '✓'}</p><label className="business-field"><span>مدرک سمت (تصویر یا PDF)</span><input type="file" accept="image/png,image/jpeg,application/pdf" onChange={(event) => setFile(event.target.files?.[0] || null)} /></label><Action disabled={busy || !file} onClick={() => file && void run(() => upload(`auth/role-applications/${current.id}/document`, file), 'مدرک ثبت شد.')}>ثبت مدرک</Action></>}
           {role === 'COUNSELOR' && <label className="business-field"><span>کلینیک موردنظر</span><select value={selectedClinic} onChange={(event) => setSelectedClinic(event.target.value)}><option value="">کلینیک تأییدشده را انتخاب کنید</option>{clinics.map((clinic) => <option key={clinic.id} value={clinic.id}>{clinic.name}</option>)}</select></label>}
-          <p className="business-step">{role === 'SCHOOL_MANAGER' || role === 'CLINIC_MANAGER' ? '۳' : '۲'}. پس از تکمیل اطلاعات، درخواست را ارسال کنید.</p>{roleDraftChanged && <p className="business-note">برای ارسال، ابتدا تغییرات اطلاعات را ذخیره کنید.</p>}<Action disabled={busy || !current.mobileVerified || (role === 'COUNSELOR' && !selectedClinic) || ((role === 'SCHOOL_MANAGER' || role === 'CLINIC_MANAGER') && !current.hasDocument)} onClick={() => void run(() => { if (roleDraftChanged) throw new Error('ابتدا تغییرات اطلاعات را با دکمه ذخیره پیش‌نویس ثبت کنید.'); return role === 'COUNSELOR' ? request(`auth/role-applications/${current.id}/clinic-request`, 'POST', { clinicId: selectedClinic }) : request(`auth/role-applications/${current.id}/submit`, 'POST') }, role === 'COUNSELOR' ? 'درخواست برای مدیر کلینیک ارسال شد.' : 'درخواست ارسال شد.')}>ارسال درخواست برای بررسی</Action>
+          <p className="business-step">{role === 'SCHOOL_MANAGER' || role === 'CLINIC_MANAGER' ? '۳' : '۲'}. پس از تکمیل اطلاعات، درخواست را ارسال کنید.</p>{roleDraftChanged && <p className="business-note">برای ارسال، ابتدا تغییرات اطلاعات را ذخیره کنید.</p>}<Action disabled={busy || !current.mobileVerified || (role === 'COUNSELOR' && !selectedClinic) || ((role === 'SCHOOL_MANAGER' || role === 'CLINIC_MANAGER') && !current.hasDocument)} onClick={() => void run(async () => { if (roleDraftChanged) throw new Error('ابتدا تغییرات اطلاعات را با دکمه ذخیره پیش‌نویس ثبت کنید.'); if (role === 'COUNSELOR') await request(`auth/role-applications/${current.id}/clinic-request`, 'POST', { clinicId: selectedClinic }); else await request(`auth/role-applications/${current.id}/submit`, 'POST'); if (role === 'PARENT' && !await refreshSession()) throw new Error('نقش والد فعال شد؛ برای مشاهده دسترسی دوباره وارد شوید.') }, role === 'PARENT' ? 'نقش والد فعال شد.' : role === 'COUNSELOR' ? 'درخواست برای مدیر کلینیک ارسال شد.' : 'درخواست ارسال شد.')}>{role === 'PARENT' ? 'فعال‌سازی نقش والد' : 'ارسال درخواست برای بررسی'}</Action>
         </div>}
         <Action disabled={busy} onClick={refreshRoles}>به‌روزرسانی نقش‌ها</Action>
       </Card>}
@@ -137,7 +137,7 @@ function ClinicalPanel() {
   const [groups, setGroups] = useState<{ school_id: string | null; school_name: string | null; reports: { session_id: string; student_id: string; completed_at: string }[] }[]>([])
   const [error, setError] = useState('')
   useEffect(() => { request<typeof groups>('assessments/clinical/reports/grouped').then(setGroups).catch((reason: Error) => setError(reason.message)) }, [])
-  return <Card title="میز کار تخصصی"><Link className="business-link" to="/clinician">ورود به پنل مشاور و بررسی سؤال‌ها</Link><h3>کارنامه‌های دانش‌آموزان به تفکیک مدرسه</h3>{error && <div className="profile-feedback error" role="alert">{error}</div>}{!error && !groups.length && <p>کارنامه‌ای برای نمایش وجود ندارد.</p>}{groups.map((group) => <div key={group.school_id || group.school_name || 'unknown'}><h3>{group.school_name || 'مدرسه ثبت نشده'}</h3>{group.reports.map((report) => <div className="business-entry" key={report.session_id}><span>شناسه دانش‌آموز: {report.student_id} · {new Date(report.completed_at).toLocaleDateString('fa-IR')}</span><Link className="business-link" to={`/assessment/report?session=${encodeURIComponent(report.session_id)}&clinical=1`}>مشاهده کارنامه</Link></div>)}</div>)}</Card>
+  return <Card title="میز کار تخصصی"><Link className="business-link" to="/clinician">ورود به پنل مشاور و بررسی سؤال‌ها</Link><h3>کارنامه‌های ارسالی خانواده‌ها به تفکیک مدرسه</h3>{error && <div className="profile-feedback error" role="alert">{error}</div>}{!error && !groups.length && <p>هنوز کارنامه‌ای به کلینیک شما ارسال نشده است.</p>}{groups.map((group) => <div key={group.school_id || group.school_name || 'unknown'}><h3>{group.school_name || 'مدرسه ثبت نشده'}</h3>{group.reports.map((report) => <div className="business-entry" key={report.session_id}><span>شناسه دانش‌آموز: {report.student_id} · {new Date(report.completed_at).toLocaleDateString('fa-IR')}</span><Link className="business-link" to={`/assessment/report?session=${encodeURIComponent(report.session_id)}&clinical=1`}>مشاهده کارنامه</Link></div>)}</div>)}</Card>
 }
 function ParentPanel({ children, busy, run, navigate }: { children: Student[]; busy: boolean; run: Run; navigate: ReturnType<typeof useNavigate> }) {
   const [childMode, setChildMode] = useState<'INDEPENDENT' | 'SCHOOL'>('INDEPENDENT')
@@ -156,13 +156,18 @@ function ParentPanel({ children, busy, run, navigate }: { children: Student[]; b
     const [schoolList, transferList, mobileList] = await Promise.all([request<typeof schools>('auth/schools'), request<Transfer[]>('auth/children/transfers'), request<typeof mobiles>('auth/children/mobile-changes')])
     setSchools(schoolList); setTransfers(transferList); setMobiles(mobileList)
   }, [])
-  useEffect(() => { reload().catch((error: Error) => setPanelError(error.message)); request<{ amount: number }>('payments/price').then((result) => setPrice(result.amount)).catch((error: Error) => setPanelError(error.message)) }, [reload])
+  useEffect(() => { reload().catch((error: Error) => setPanelError(error.message)); request<{ amount: number }>('assessments/payments/price').then((result) => setPrice(result.amount)).catch((error: Error) => setPanelError(error.message)) }, [reload])
   const loadChild = useCallback(async (id: string) => {
-    const [paymentList, sessionList] = await Promise.all([request<Payment[]>(`payments/children/${id}`), request<Session[]>(`assessments/children/${id}`)])
+    const [paymentList, sessionList] = await Promise.all([request<Payment[]>(`assessments/payments/children/${id}`), request<Session[]>(`assessments/children/${id}`)])
     setPayments(paymentList); setSessions(sessionList)
   }, [])
   useEffect(() => { if (selected) loadChild(selected).catch((error: Error) => setPanelError(error.message)); else { setPayments([]); setSessions([]) } }, [selected, loadChild])
-  const childRun = (op: () => Promise<unknown>, message?: string) => void run(async () => { await op(); await reload(); if (selected) await loadChild(selected) }, message)
+  const childRun = (op: () => Promise<unknown>, message?: string) => void run(async () => {
+    setPanelError('')
+    await op()
+    const updates = await Promise.allSettled([reload(), ...(selected ? [loadChild(selected)] : [])])
+    if (updates.some((result) => result.status === 'rejected')) setPanelError('عملیات ثبت شد، اما به‌روزرسانی اطلاعات ناموفق بود؛ قبل از تکرار، صفحه را دوباره بارگذاری کنید.')
+  }, message)
   const selectedChild = children.find((child) => child.id === selected)
   return <><Card title="فرزندان من">{panelError && <div className="profile-feedback error">{panelError}</div>}
     <div className="business-entry">
@@ -292,9 +297,9 @@ export function AdminPanel({ busy, run }: { busy: boolean; run: Run }) {
     if (roles.status === 'rejected' || orgs.status === 'rejected' || studs.status === 'rejected') throw new Error('دریافت بخشی از اطلاعات مدیریت ناموفق بود؛ صفحه را دوباره بارگذاری کنید.')
   }, [])
   useEffect(() => { load().catch((reason: Error) => setError(reason.message)).finally(() => setLoading(false)) }, [load])
-  const loadDiscounts = useCallback(async () => { setDiscounts(await request<typeof discounts>('payments/admin/discounts')) }, [])
+  const loadDiscounts = useCallback(async () => { setDiscounts(await request<typeof discounts>('assessments/payments/admin/discounts')) }, [])
   useEffect(() => { loadDiscounts().catch((reason: Error) => setError(reason.message)) }, [loadDiscounts])
-  useEffect(() => { request<{ amount: number }>('payments/admin/price').then((result) => setPrice(String(result.amount))).catch((reason: Error) => setError(reason.message)) }, [])
+  useEffect(() => { request<{ amount: number }>('assessments/payments/admin/price').then((result) => setPrice(String(result.amount))).catch((reason: Error) => setError(reason.message)) }, [])
   const adminRun = (operation: () => Promise<unknown>, message?: string) => void run(async () => { await operation(); try { await load(); await loadDiscounts() } catch { setError('عملیات ثبت شد، اما دریافت اطلاعات تازه ناموفق بود؛ صفحه را دوباره بارگذاری کنید.') } }, message)
   const review = (path: string, decision: string) => {
     const note = decision === 'APPROVED' ? '' : window.prompt('دلیل یا توضیح بررسی را وارد کنید')

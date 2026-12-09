@@ -8,6 +8,12 @@ const container = document.getElementById('root')
 async function render() {
   if (!container) return
 
+  if (import.meta.env.DEV && window.location.pathname === '/dev/report-samples') {
+    const { default: ReportSamples } = await import('@/app/dev-panels/ReportSamples')
+    createRoot(container).render(<StrictMode><ReportSamples /></StrictMode>)
+    return
+  }
+
   // Dev-only design preview lives outside the app router so it can mount the
   // panel routes in its own memory router with sample payloads.
   if (import.meta.env.DEV && window.location.pathname.startsWith('/dev/panels')) {

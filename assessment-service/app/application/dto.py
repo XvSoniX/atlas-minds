@@ -242,6 +242,43 @@ class TechnicalAuditDTO(BaseModel):
     caveats: List[str]
 
 
+class ParentDimensionDTO(BaseModel):
+    dimension_code: str
+    dimension_name: str
+    explanation: str
+    observation: str
+    daily_example: str
+    confidence: str
+
+
+class ParentActivityDTO(BaseModel):
+    dimension_code: str
+    title: str
+    materials: str
+    duration: str
+    instructions: str
+    observe: str
+
+
+class ParentExplorationDTO(BaseModel):
+    title: str
+    connection: str
+    try_it: str
+
+
+class ParentReportContentDTO(BaseModel):
+    version: str
+    summary: str
+    narrative: List[str] = []
+    strengths: List[str]
+    growth_areas: List[str]
+    dimensions: List[ParentDimensionDTO]
+    activities: List[ParentActivityDTO]
+    careers: List[ParentExplorationDTO]
+    interests: List[ParentExplorationDTO]
+    selection_explanation: str
+
+
 class AssessmentReportDTO(BaseModel):
     """Structured analytical assessment report suitable for parents and clinicians."""
     model_config = ConfigDict(from_attributes=True)
@@ -252,6 +289,9 @@ class AssessmentReportDTO(BaseModel):
     school_id: Optional[str] = None
     school_name: Optional[str] = None
     assessment_profile_id: int
+    student_age_at_assessment: Optional[int] = None
+    question_bank_version: Optional[str] = None
+    completion_reason: Optional[str] = None
     completed_at: datetime
     total_answered_questions: int
     total_duration_seconds: float
@@ -269,6 +309,8 @@ class AssessmentReportDTO(BaseModel):
     growth_areas: List[StrengthOrGrowthItemDTO]
     confidence_audit: ConfidenceAuditDTO
     dimension_narratives: List[DimensionNarrativeDTO] = Field(default_factory=list)
+    parent_content: Optional[ParentReportContentDTO] = None
+    exploration: Optional[Dict[str, Any]] = None
     technical_audit: Optional[TechnicalAuditDTO] = None
     general_summary: str
     observed_highlights: List[str] = Field(default_factory=list)

@@ -254,11 +254,9 @@ class AssessmentWorkflowOrchestrator:
     async def get_assessment_report(self, session_id: str, student_id: str) -> AssessmentReportDTO:
         """
         Generates or retrieves final diagnostic report anchored to the final snapshot (TASK-031).
-        Parents may only access the report after clinician approval, and never receive technical_audit.
+        Parents receive the report immediately, without the clinician-only technical audit.
         """
         report = await self.report_service.get_or_generate_report(session_id, student_id)
-        if report.clinician_review_status not in ("APPROVED", "SIGNED_BY_CLINICIAN"):
-            raise ReportPendingReviewError(session_id)
         return report.model_copy(update={"technical_audit": None})
 
     async def get_clinical_assessment_report(self, session_id: str) -> AssessmentReportDTO:
