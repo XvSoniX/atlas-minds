@@ -2,10 +2,13 @@
 
 import json
 import math
+from hashlib import sha256
 from pathlib import Path
 
 from app.application.dto import DimensionOverviewDTO
-from app.application.services.parent_report_content import build_parent_content
+from app.application.services.parent_report_content import CONTENT_VERSION, build_parent_content
+from app.application.services.interest_catalog import INTERESTS
+from app.application.services.exploration_engine import PATHWAYS, recommend_pathways
 from app.application.services.exploration_bundle import build_exploration_bundle
 from app.application.services.report_analysis import build_report_analysis
 from app.domain.dimensions import DIMENSION_REGISTRY
@@ -24,9 +27,42 @@ SCENARIOS = [
 ]
 
 
+def extended_scenarios():
+    scenarios = []
+    codes = list(DIMENSION_REGISTRY)
+    for dimension_index, code in enumerate(codes):
+        for interest_index, (title, _, _) in enumerate(INTERESTS[code]):
+            nonce = 0
+            while True:
+                key = f"interest-{dimension_index}-{interest_index}-{nonce}"
+                digest = sha256(f"{CONTENT_VERSION}:sample-{key}:{code}:interests".encode()).digest()
+                if int.from_bytes(digest[:4], "big") % len(INTERESTS[code]) == interest_index:
+                    break
+                nonce += 1
+            scores = [2.0 if index == dimension_index else -0.8 for index in range(len(codes))]
+            age = 8 + (dimension_index * len(INTERESTS[code]) + interest_index) % 11
+            scenarios.append((key, f"علاقه: {title}، {age} ساله", scores, 0.25, 6, "INTERPRETABLE", 30, 0, age))
+
+    overview = [DimensionOverviewDTO(dimension_code=code, dimension_name=definition.display_name_fa,
+                                     ability_score=0.5, uncertainty=0.25, evidence_count=6,
+                                     interpretation_level="ADVANCED")
+                for code, definition in DIMENSION_REGISTRY.items()]
+    for index, pathway in enumerate(PATHWAYS):
+        nonce = 0
+        while True:
+            key = f"tech-{index}-{nonce}"
+            paths = recommend_pathways(overview, "INTERPRETABLE", 12, allow_unverified_scores=True, seed=f"sample-{key}")
+            if any(item["code"] == pathway.code for item in paths):
+                break
+            nonce += 1
+        age = 8 + index % 11
+        scenarios.append((key, f"فناوری: {pathway.title}، {age} ساله", [0.5] * len(codes), 0.25, 6, "INTERPRETABLE", 30, 0, age))
+    return scenarios
+
+
 def sample_reports():
     reports = []
-    for key, title, scores, uncertainty, evidence, quality, answered, rapid, age in SCENARIOS:
+    for key, title, scores, uncertainty, evidence, quality, answered, rapid, age in SCENARIOS + extended_scenarios():
         overview = []
         for (code, definition), score in zip(DIMENSION_REGISTRY.items(), scores):
             level = ("EXEMPLARY" if score >= 1.5 else "ADVANCED" if score >= 0.5
@@ -66,7 +102,7 @@ def sample_reports():
             "technical_audit": analysis.technical_audit.model_dump(mode="json"), "parent_content": content.model_dump(mode="json"),
             "student_name": "آرمان (نمونه ساختگی)",
             "student_age_at_assessment": age,
-            "exploration": build_exploration_bundle(overview, quality, age),
+            "exploration": build_exploration_bundle(overview, quality, age, seed=f"sample-{key}"),
             "general_summary": analysis.general_summary, "observed_highlights": [],
             "next_experiments": [], "recommendations": [], "anomaly_flags": [],
             "generated_at": "2026-12-09T09:00:00Z",
@@ -79,4 +115,4 @@ if __name__ == "__main__":
     project_root = Path(__file__).resolve().parents[2]
     output_path = project_root / "frontend/src/app/dev-panels/report-samples-phase3.json"
     output_path.write_text(json.dumps(sample_reports(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"Generated {len(SCENARIOS)} fictional reports: {output_path}")
+    print(f"Generated {len(SCENARIOS) + len(extended_scenarios())} fictional reports: {output_path}")

@@ -1,5 +1,5 @@
 from app.application.dto import DimensionOverviewDTO
-from app.application.services.activity_engine import recommend_activities
+from app.application.services.activity_engine import ACTIVITIES, recommend_activities
 from app.application.services.exploration_engine import PATHWAYS, recommend_pathways
 from app.application.services.growth_plan import build_growth_plan
 from scripts.generate_report_samples import sample_reports
@@ -15,6 +15,42 @@ def test_unvalidated_and_poor_quality_are_general():
     assert all(path["general"] for path in recommend_pathways(overview(), "INTERPRETABLE", 10))
     assert all(path["general"] for path in recommend_pathways(overview(), "CAUTION", 10, interests=("data",), calibrated=True))
     assert all(not item["personalized"] for item in recommend_activities(overview(), "INSUFFICIENT", 10, interests=("data",), calibrated=True))
+
+
+def test_catalog_entries_are_unique_and_cover_dimensions_by_age():
+    assert len({activity.code for activity in ACTIVITIES}) == len(ACTIVITIES)
+    assert len({path.code for path in PATHWAYS}) == len(PATHWAYS)
+    dimensions = {"logical_reasoning", "algorithmic_thinking", "problem_solving", "spatial_reasoning", "computational_thinking"}
+    for age in range(8, 19):
+        for dimension in dimensions:
+            choices = [activity for activity in ACTIVITIES if activity.min_age <= age <= activity.max_age and activity.dimension == dimension]
+            assert len(choices) >= 2
+            assert all(activity.example and activity.question and activity.safety for activity in choices)
+
+
+def test_every_pathway_is_reachable_in_a_valid_scenario():
+    reached = set()
+    dimensions = [DimensionOverviewDTO(dimension_code=code, dimension_name=code, ability_score=0.5,
+                                       uncertainty=0.3, evidence_count=6, interpretation_level="COMPETENT")
+                  for code in ("logical_reasoning", "algorithmic_thinking", "problem_solving", "spatial_reasoning", "computational_thinking")]
+    for index in range(500):
+        paths = recommend_pathways(dimensions, "INTERPRETABLE", 12, calibrated=True, seed=f"session-{index}")
+        reached.update(path["code"] for path in paths if not path["general"])
+    assert reached == {path.code for path in PATHWAYS}
+
+
+def test_every_activity_is_reachable_with_a_valid_age():
+    reached = set()
+    for age in range(8, 19):
+        reached.update(item["code"] for item in recommend_activities([], "INSUFFICIENT", age, seed="session"))
+    assert reached == {activity.code for activity in ACTIVITIES}
+    assert len(ACTIVITIES) >= 40
+
+
+def test_seeded_tie_break_is_stable_but_varies_across_sessions():
+    first = recommend_pathways([], "INSUFFICIENT", 12, seed="first")
+    assert first == recommend_pathways([], "INSUFFICIENT", 12, seed="first")
+    assert len({tuple(item["code"] for item in recommend_pathways([], "INSUFFICIENT", 12, seed=str(index))) for index in range(20)}) > 1
 
 
 def test_calibrated_results_and_explicit_preferences_are_explainable():
@@ -94,11 +130,13 @@ def test_all_supported_ages_and_session_quality_combinations():
 
 def test_five_fictional_samples_include_age_and_conservative_confidence():
     samples = sample_reports()
-    assert len(samples) == 9
-    assert {sample["report"]["student_age_at_assessment"] for sample in samples} == {8, 10, 12, 13, 14, 15, 16, 17, 18}
+    assert len(samples) == 9 + 40 + len(PATHWAYS)
+    assert {sample["report"]["student_age_at_assessment"] for sample in samples} == set(range(8, 19))
     assert all(sample["report"]["confidence_audit"]["overall_confidence"] == "PRELIMINARY" for sample in samples)
     for sample in samples:
         report = sample["report"]
         assert len(report["exploration"]["plan"]["weeks"]) == 4
         if report["quality_status"] != "INTERPRETABLE":
             assert all(path["general"] for path in report["exploration"]["pathways"])
+    assert {path["code"] for sample in samples for path in sample["report"]["exploration"]["pathways"]} == {path.code for path in PATHWAYS}
+    assert {activity["code"] for sample in samples for activity in sample["report"]["exploration"]["activities"]} == {activity.code for activity in ACTIVITIES}

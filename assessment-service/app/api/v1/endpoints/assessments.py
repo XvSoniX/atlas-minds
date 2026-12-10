@@ -562,6 +562,7 @@ async def preview_exploration(
         interests=request.interests, practice_dimensions=request.practice_dimensions,
         max_minutes=request.max_minutes,
         available_materials=set(request.available_materials) if request.available_materials is not None else None,
+        seed=assessment_id,
     )
 
 

@@ -2,6 +2,9 @@ from app.application.dto import DimensionOverviewDTO
 from app.application.services.parent_report_content import CONTENT, build_parent_content
 from app.application.dto import AssessmentReportDTO
 from scripts.generate_report_samples import sample_reports
+from app.application.services.report_content_extensions import DIMENSION_EXAMPLES, NARRATIVE_VARIANTS
+from app.application.services.narrative_bank import NARRATIVE_BANK
+from app.application.services.interest_catalog import INTERESTS
 
 
 def dimension(code, score, uncertainty=0.3, evidence=5, level="COMPETENT"):
@@ -71,7 +74,8 @@ def test_one_sparse_dimension_is_not_selected_for_targeted_practice():
 
 def test_generated_sample_profiles_are_coherent_and_match_contract():
     reports = {sample["key"]: sample["report"] for sample in sample_reports()}
-    assert set(reports) == {"balanced", "leader", "multiple", "insufficient", "caution", "algorithm", "problem", "spatial", "computational"}
+    assert {"balanced", "leader", "multiple", "insufficient", "caution", "algorithm", "problem", "spatial", "computational"} <= set(reports)
+    assert {item.title for report in reports.values() for item in AssessmentReportDTO.model_validate(report).parent_content.interests} == {item[0] for options in INTERESTS.values() for item in options}
     for key, report in reports.items():
         parsed = AssessmentReportDTO.model_validate(report)
         content = parsed.parent_content
@@ -140,3 +144,33 @@ def test_all_dimensions_have_distinct_five_band_narratives():
                       for score in (-2.0, -1.0, 0.0, 1.0, 2.0)]
         assert len(set(paragraphs)) == 5
         assert all(code in paragraph for paragraph in paragraphs)
+
+
+def test_extended_content_covers_all_dimensions_and_score_bands():
+    assert set(DIMENSION_EXAMPLES) == set(NARRATIVE_VARIANTS) == set(CONTENT)
+    for code in CONTENT:
+        assert len(DIMENSION_EXAMPLES[code]) >= 5
+        assert len(NARRATIVE_VARIANTS[code]) == len(NARRATIVE_BANK[code]) == 5
+        assert all(len(reading) == 2 and all(reading) for reading in NARRATIVE_VARIANTS[code])
+        assert all(new != old for new, old in zip(NARRATIVE_VARIANTS[code], NARRATIVE_BANK[code]))
+
+
+def test_narrative_variants_are_stable_and_both_reachable():
+    for code in CONTENT:
+        item = dimension(code, 1.0)
+        readings = {build_parent_content([item], "INTERPRETABLE", f"session-{index}", False).narrative[2]
+                    for index in range(30)}
+        assert any(NARRATIVE_BANK[code][3][0] in reading for reading in readings)
+        assert any(NARRATIVE_VARIANTS[code][3][0] in reading for reading in readings)
+
+
+def test_all_non_vocational_interests_are_reachable():
+    assert sum(len(items) for items in INTERESTS.values()) >= 40
+    for code, options in INTERESTS.items():
+        overview = [dimension(item, 2.0 if item == code else -1.0,
+                              level="ADVANCED" if item == code else "DEVELOPING") for item in CONTENT]
+        selected = set()
+        for index in range(100):
+            content = build_parent_content(overview, "INTERPRETABLE", f"session-{index}", True)
+            selected.update(item.title for item in content.interests)
+        assert selected == {item[0] for item in options}

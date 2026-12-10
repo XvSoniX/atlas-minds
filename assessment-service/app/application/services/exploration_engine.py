@@ -1,9 +1,10 @@
 """Versioned exploratory technology pathways, not vocational predictions."""
 
 from dataclasses import dataclass
+from hashlib import sha256
 from math import isfinite
 
-VERSION = "tech-exploration-2.0.0"
+VERSION = "tech-exploration-2.1.0"
 
 
 @dataclass(frozen=True)
@@ -36,10 +37,16 @@ PATHWAYS = (
     Pathway("accessibility", "دسترس‌پذیری دیجیتال", "بهبود استفاده افراد با نیازهای گوناگون از محصولات دیجیتال.", ("spatial_reasoning", "problem_solving"), ("design", "art"), "یک صفحه خیالی را با نوشته‌های خواناتر طراحی کنید.", "چیدمان یک صفحه فرضی را برای خوانایی و استفاده آسان بررسی کنید.", "دانش دسترس‌پذیری، تجربه کاربران و علاقه به این حوزه بررسی نشده‌اند."),
     Pathway("data-engineering", "مهندسی داده", "آماده‌سازی و جابه‌جایی منظم داده برای تحلیل و استفاده.", ("computational_thinking", "algorithmic_thinking"), ("data", "coding"), "مراحل مرتب‌کردن اطلاعات یک فهرست را بیان کنید.", "مسیر داده فرضی از جمع‌آوری تا بررسی کیفیت را ترسیم کنید.", "دانش مهندسی داده و علاقه به این حوزه بررسی نشده‌اند."),
     Pathway("visualization", "مصورسازی داده", "تبدیل داده‌ها به تصویرهایی برای توضیح و گفت‌وگو.", ("spatial_reasoning", "logical_reasoning"), ("data", "art"), "تعداد اشیای خیالی را با شکل‌های رنگی نشان دهید.", "برای یک مجموعه داده ساختگی دو نمودار متفاوت پیشنهاد دهید.", "مهارت طراحی بصری و علاقه به این حوزه بررسی نشده‌اند."),
+    Pathway("frontend", "توسعه رابط کاربری", "ساخت بخش‌های دیداری و تعاملی محصولات دیجیتال.", ("spatial_reasoning", "algorithmic_thinking"), ("design", "coding"), "یک صفحه خیالی با دکمه و تصویر روی کاغذ طراحی کنید.", "برای یک خدمت فرضی مسیر حرکت میان چند صفحه را طراحی کنید.", "تجربه برنامه‌نویسی، طراحی و علاقه به این حوزه بررسی نشده‌اند."),
+    Pathway("backend", "توسعه سامانه‌های پشتیبان", "طراحی منطق و پردازش اطلاعات پشت خدمات دیجیتال.", ("algorithmic_thinking", "computational_thinking"), ("coding", "data"), "مراحل ثبت یک کتاب در کتابخانه خیالی را توضیح دهید.", "ورودی، اعتبارسنجی و خروجی یک سرویس فرضی را مشخص کنید.", "دانش فنی، تجربه ساخت سامانه و علاقه بررسی نشده‌اند."),
+    Pathway("privacy", "حریم خصوصی و حفاظت داده", "کمک به طراحی استفاده مسئولانه از اطلاعات در محصولات دیجیتال.", ("logical_reasoning", "problem_solving"), ("security", "data"), "مشخص کنید کدام اطلاعات را نباید با غریبه‌ها به اشتراک گذاشت.", "برای یک برنامه فرضی داده‌های ضروری و غیرضروری را مقایسه کنید.", "دانش حقوقی و فنی، قضاوت حرفه‌ای و علاقه بررسی نشده‌اند."),
+    Pathway("research", "پژوهش تجربه کاربر", "شناخت نیازها و تجربه افراد برای بهبود محصولات.", ("logical_reasoning", "problem_solving"), ("design", "science"), "از اعضای خانواده بپرسید کدام بخش یک وسیله فرضی آسان‌تر است.", "پرسش‌های بدون جهت‌گیری برای بررسی یک محصول فرضی بنویسید.", "مهارت مصاحبه، همکاری و علاقه به پژوهش بررسی نشده‌اند."),
+    Pathway("iot", "اینترنت اشیا", "طراحی ارتباط دستگاه‌ها و حسگرها برای انجام کارهای مشخص.", ("algorithmic_thinking", "spatial_reasoning"), ("science", "coding"), "برای یک چراغ خیالی قانون روشن و خاموش شدن بسازید.", "ورودی حسگر و واکنش یک سامانه فرضی را ترسیم کنید.", "دانش الکترونیک، تجربه عملی و علاقه بررسی نشده‌اند."),
+    Pathway("technical-writing", "مستندسازی فنی", "توضیح مراحل و شیوه استفاده از ابزارهای فنی به زبانی روشن.", ("algorithmic_thinking", "computational_thinking"), ("coding", "design"), "روش انجام یک بازی را برای فردی ناآشنا توضیح دهید.", "برای یک ابزار فرضی راهنمای کوتاه و نمونه کاربرد بنویسید.", "مهارت نوشتن، دانش فنی و علاقه به آموزش بررسی نشده‌اند."),
 )
 
 
-def recommend_pathways(overview, quality, age, interests=(), calibrated=False, allow_unverified_scores=False):
+def recommend_pathways(overview, quality, age, interests=(), calibrated=False, allow_unverified_scores=False, seed=None):
     if age is None or not 8 <= age <= 18:
         return []
     usable = {item.dimension_code: item for item in overview if quality == "INTERPRETABLE"
@@ -54,8 +61,12 @@ def recommend_pathways(overview, quality, age, interests=(), calibrated=False, a
         if interests_matched:
             reasons.append("علایق ثبت‌شده: " + ", ".join(interests_matched))
         general = not matches and not interests_matched
-        relative_score = sum(item.ability_score for item in matches) / len(matches) if matches else 0
-        ranked.append((-len(interests_matched), -int(bool(matches)), -relative_score, index, {
+        weights = (2, 1)
+        weighted_matches = [(usable[code], weight) for code, weight in zip(path.dimensions, weights) if code in usable]
+        relative_score = (sum(item.ability_score * weight for item, weight in weighted_matches)
+                          / sum(weight for _, weight in weighted_matches)) if weighted_matches else 0
+        tie_break = int.from_bytes(sha256(f"{VERSION}:{seed}:{path.code}".encode()).digest()[:8], "big") if seed is not None else index
+        ranked.append((-len(interests_matched), -int(bool(matches)), -relative_score, tie_break, {
             "code": path.code, "title": path.title, "description": path.description,
             "reason": "؛ ".join(reasons) if reasons else "یک گزینه عمومی برای آشنایی و انتخاب آزادانه خانواده.",
             "activity": path.teen_example if age >= 16 else path.child_example,

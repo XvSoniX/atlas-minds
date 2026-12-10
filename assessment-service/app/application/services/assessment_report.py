@@ -313,7 +313,7 @@ class AssessmentReportService:
                 narrative.family_reading if narrative else description
             )
 
-        exploration = build_exploration_bundle(overview_list, quality_status, session.student_age)
+        exploration = build_exploration_bundle(overview_list, quality_status, session.student_age, seed=str(session.id))
 
         # 10. Assemble AssessmentReportDTO
         report_id = str(uuid.uuid4())
