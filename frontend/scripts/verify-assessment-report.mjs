@@ -243,7 +243,7 @@ try {
   assert(container.textContent.includes('انتخاب کلینیک و ارسال کارنامه'), 'Parent can optionally refer report')
 
   const samples = JSON.parse(await readFile(new URL('../src/app/dev-panels/report-samples-phase3.json', import.meta.url), 'utf8'))
-  assert.strictEqual(samples.length, 9)
+  assert(samples.length >= 72, 'Expanded fictional profile catalog is present')
   for (const sample of samples) {
     await act(async () => { root.render(React.createElement(ParentReportView, { report: sample.report })) })
     assert(container.textContent.includes(sample.report.parent_content.summary), `${sample.key}: generated summary is rendered`)

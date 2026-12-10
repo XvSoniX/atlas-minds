@@ -26,7 +26,15 @@ export default function ReportSamples() {
         <label htmlFor="sample-profile" className="flex w-full flex-col gap-2 text-sm font-medium sm:w-72">
           انتخاب پروفایل
           <select id="sample-profile" className="w-full rounded-xl border border-input bg-card px-4 py-3 text-foreground" value={sample.key} onChange={(event) => setSelected(event.target.value)}>
-            {samples.map((item) => <option key={item.key} value={item.key}>{item.title}</option>)}
+            <optgroup label="پروفایل‌های پایه">
+              {samples.filter((item) => !item.key.startsWith('interest-') && !item.key.startsWith('tech-')).map((item) => <option key={item.key} value={item.key}>{item.title}</option>)}
+            </optgroup>
+            <optgroup label="علاقه‌های غیرشغلی">
+              {samples.filter((item) => item.key.startsWith('interest-')).map((item) => <option key={item.key} value={item.key}>{item.title}</option>)}
+            </optgroup>
+            <optgroup label="مسیرهای فناوری">
+              {samples.filter((item) => item.key.startsWith('tech-')).map((item) => <option key={item.key} value={item.key}>{item.title}</option>)}
+            </optgroup>
           </select>
         </label>
         <label htmlFor="sample-view" className="flex w-full flex-col gap-2 text-sm font-medium sm:w-56">نوع کارنامه

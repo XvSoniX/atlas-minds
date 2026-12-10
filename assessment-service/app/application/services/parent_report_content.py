@@ -4,6 +4,8 @@ from hashlib import sha256
 from math import isfinite
 
 from app.application.services.narrative_bank import NARRATIVE_BANK
+from app.application.services.interest_catalog import INTERESTS
+from app.application.services.report_content_extensions import DIMENSION_EXAMPLES, NARRATIVE_VARIANTS
 
 from app.application.dto import (
     DimensionOverviewDTO,
@@ -14,7 +16,7 @@ from app.application.dto import (
 )
 
 
-CONTENT_VERSION = "3.1"
+CONTENT_VERSION = "3.2"
 
 OBSERVATIONS = {
     "logical_reasoning": {
@@ -64,7 +66,7 @@ def _family_dimension_paragraph(item: DimensionOverviewDTO, quality: str, seed: 
     readings = NARRATIVE_BANK.get(item.dimension_code)
     if not readings:
         return f"در {item.dimension_name}، {item.evidence_count} شاهد مرتبط با {lens} ثبت شده است. {example} را با هم تجربه کنید."
-    reading, invitation = readings[band]
+    reading, invitation = _choose([readings[band], NARRATIVE_VARIANTS[item.dimension_code][band]], seed, item.dimension_code + f":band:{band}")
     evidence = _choose([
         f"این تصویر بر اساس {item.evidence_count} شاهد مرتبط شکل گرفته است.",
         f"برای این بُعد {item.evidence_count} شاهد در نشست ثبت شده است.",
@@ -168,7 +170,7 @@ def build_parent_content(
         dimensions.append(ParentDimensionDTO(
             dimension_code=item.dimension_code, dimension_name=item.dimension_name,
             explanation=content["meaning"], observation=observation,
-            daily_example=_choose(content["examples"], seed, item.dimension_code + ":example"),
+            daily_example=_choose(content["examples"] + DIMENSION_EXAMPLES.get(item.dimension_code, []), seed, item.dimension_code + ":example"),
             confidence="شواهد قابل تفسیر در این جلسه" if usable else "شواهد محدود؛ تفسیر با احتیاط",
         ))
 
@@ -198,8 +200,12 @@ def build_parent_content(
     exploration_content = CONTENT[leader.dimension_code] if claim else None
     careers = [ParentExplorationDTO(title=title, connection=connection, try_it=try_it)
                for title, connection, try_it in exploration_content["careers"]] if exploration_content else []
-    interests = [ParentExplorationDTO(title=title, connection=connection, try_it=try_it)
-                 for title, connection, try_it in exploration_content["interests"]] if exploration_content else []
+    interest_options = INTERESTS.get(leader.dimension_code, ()) if claim else ()
+    if interest_options:
+        start = int.from_bytes(sha256(f"{CONTENT_VERSION}:{seed}:{leader.dimension_code}:interests".encode()).digest()[:4], "big") % len(interest_options)
+        interest_options = [interest_options[start], interest_options[(start + 1) % len(interest_options)]]
+    interests = [ParentExplorationDTO(title=title, connection=f"ارتباط با این بُعد: {connection}. این فعالیت فرصتی برای تجربه است و علاقه یا استعداد را نمی‌سنجد.", try_it=try_it)
+                 for title, connection, try_it in interest_options]
     decision = "شرایط معرفی بُعد نسبی برقرار بود." if claim else "شرایط معرفی بُعد نسبی برقرار نبود."
     if quality != "INTERPRETABLE":
         opening = "این آزمون با انتخاب انطباقی پرسش‌ها تلاش می‌کند از پاسخ‌های هر کودک تصویری چندبعدی بسازد؛ با این حال کیفیت یا مقدار داده‌های این جلسه نتیجه‌گیری مطمئن را محدود می‌کند."
